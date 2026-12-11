@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <title>Gym Log</title>
-<meta name="claude:search" content="Aplicació personal de gimnàs en català per registrar exercicis, sèries, pesos, repeticions i RIR, i activitats de cardio com córrer, nedar o Hyrox. Té calendari setmanal, genera rutines diferents segons l'objectiu, analitza rutines pròpies proposant millores, suggereix la sobrecàrrega progressiva i les setmanes de descàrrega, i mostra un resum setmanal amb anells i gràfics. Estètica fosca semblant a l'app Fitness de l'iPhone; és un registre d'entrenament o training log.">
+<meta name="claude:search" content="Aplicació personal de gimnàs en català per registrar exercicis, sèries, pesos, repeticions i RIR, i activitats de cardio com córrer, nedar o Hyrox. Té calendari setmanal, control de pes, perímetres i percentatge de greix estimat amb informes periòdics, genera rutines diferents segons l'objectiu, analitza rutines pròpies proposant millores, suggereix la sobrecàrrega progressiva i les setmanes de descàrrega, i mostra un resum setmanal amb anells i gràfics. Estètica fosca semblant a l'app Fitness de l'iPhone; és un registre d'entrenament o training log.">
 <style>
 /* VOICE: calm, sporty, zero clutter, like the iPhone Fitness app at night
    IDEA: the activity-ring dashboard of a wrist watch, extended to a gym log
@@ -388,14 +388,14 @@ const BIG=new Set(['Esquat amb barra','Press banca amb barra','Pes mort convenci
 
 /* ---------- State ---------- */
 const KEY='gymlog.v1';
-const DEFPROF={sex:'h',age:'',height:192,weight:100,level:'int',goal:'aes',wd:[0,1,2,3,4],minutes:75,weak:['espatlles','esquena','pit'],strong:['biceps','triceps']};
+const DEFPROF={sex:'h',age:'',height:192,weight:100,level:'int',goal:'aes',wd:[0,1,2,3,4],minutes:75,weak:['espatlles','esquena','pit'],strong:['biceps','triceps'],phase:'maint'};
 let S;
-function blank(){return{profile:null,program:null,routines:[],workouts:[],cardio:[],active:null,custom:[],baseline:{}}}
+function blank(){return{profile:null,program:null,routines:[],workouts:[],cardio:[],active:null,custom:[],baseline:{},body:[]}}
 function migrate(){const p=S.profile;if(p){if(!p.wd)p.wd=Array.from({length:clamp(+p.days||4,2,6)},(_,i)=>i);p.weak=p.weak||[];p.strong=p.strong||[]}
  const fix=P=>{if(!P)return;P.id=P.id||uid();P.days.forEach((d,i)=>{if(d.wd==null)d.wd=(p&&p.wd[i]!=null)?p.wd[i]:i});P.cardio=P.cardio||[]};
  fix(S.program);(S.routines||[]).forEach(fix)}
 function load(){let d=null;try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}
- S=Object.assign(blank(),d||{});S.baseline=S.baseline||{};S.custom.forEach(o=>{if(!EX[o.id]){EX[o.id]=o;EXL.push(o)}});migrate()}
+ S=Object.assign(blank(),d||{});S.baseline=S.baseline||{};S.body=S.body||[];S.custom.forEach(o=>{if(!EX[o.id]){EX[o.id]=o;EXL.push(o)}});migrate()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 /* ---------- Goals: each one has its own volume profile, rep scheme, exercise selection and cardio plan ---------- */
@@ -578,6 +578,7 @@ function analyze(ws){const D=weekData(ws),Pv=weekData(addD(ws,-7)),out=[],P=S.pr
  if(Pv.load>0&&D.load>Pv.load*1.3)out.push(['mid',`La càrrega de cardio (sRPE) ha pujat un ${n0((D.load/Pv.load-1)*100)} % respecte a la setmana anterior. Millor augmentar-la de manera gradual.`]);
  const leg=new Set(D.W.filter(w=>w.exs.some(x=>EX[x.ex]&&['quadriceps','isquios','glutis'].includes(EX[x.ex].m))).map(w=>w.date));
  if(D.C.some(c=>leg.has(c.date)))out.push(['info',"Has fet cardio i cames el mateix dia. No perjudica la força màxima ni la hipertròfia, però sí la força explosiva: si pots, separa-ho 3 h o més, i si no, fes primer la força."]);
+ {const we=addD(ws,6),a=avgW(addD(ws,-1)),b=avgW(we<today()?we:today());const has=bodyL().some(x=>num(x.w)&&x.date>=ws&&x.date<=we);if(has&&a&&b){const r=(b/a-1)*100,ph=PHASES[p.phase||'maint'];const ok=r>=ph.lo-.15&&r<=ph.hi+.15;out.push([ok?'good':'mid',`Pes mitjà ${n1(b)} kg (${sgn(r)} % aquesta setmana). Objectiu de la fase «${ph.n}»: ${sgn(ph.lo)} a ${sgn(ph.hi)} % setmanal.`])}}
  if(mi){const nx=mesoInfo(addD(ws,7));if(mi.deload)out.push(['info','Setmana de descàrrega: l\'objectiu és recuperar, no batre marques.']);else if(nx&&nx.deload)out.push(['info','La setmana que ve toca descàrrega: meitat de sèries, mateixos pesos i RIR 4 o més.'])}
  return out}
 
@@ -611,8 +612,111 @@ function draw(el){const s=el._s;if(!s)return;const W=el.clientWidth,H=el.clientH
   [lo+m,hi-m].forEach(v=>{o+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2c2c2e"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${n0(v)}</text>`});
   o+=`<path d="${pts.map((p,k)=>(k?'L':'M')+X(p[0])+' '+Y(p[1])).join('')}" fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
   pts.forEach(p=>o+=`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3.5" fill="${s.color}"/>`);
-  s.labels.forEach((l,i)=>{if((W-50)/s.vals.length>58||i%2===(s.labels.length-1)%2)o+=`<text x="${i===s.labels.length-1?W-R:X(i)}" y="${H-5}" text-anchor="${i===s.labels.length-1?'end':'middle'}">${l}</text>`})}
+  const stp=Math.max(1,Math.ceil(s.labels.length*62/Math.max(60,W-50)));s.labels.forEach((l,i)=>{if((s.labels.length-1-i)%stp===0)o+=`<text x="${i===s.labels.length-1?W-R:X(i)}" y="${H-5}" text-anchor="${i===s.labels.length-1?'end':'middle'}">${l}</text>`})}
  el.innerHTML=`<svg width="${W}" height="${H}">${o}</svg>`}
+
+/* ---------- Body composition: anthropometry-based estimates ---------- */
+const PER=[['neck','Coll','Just per sota de la nou del coll, cinta lleugerament inclinada cap avall.'],['sh','Espatlles','Al punt més ample dels deltoides, braços relaxats.'],['chest','Pit','A l\'altura dels mugrons, després d\'expulsar l\'aire.'],['waist','Cintura','A l\'altura del melic, relaxat, al final d\'una expiració normal.'],['hip','Maluc','Al punt més ample dels glutis.'],['arm','Braç relaxat','Al punt mig entre espatlla i colze, braç penjant.'],['armf','Braç contret','Al punt més gruixut del bíceps contret.'],['fore','Avantbraç','Al punt més gruixut, braç estirat.'],['thigh','Cuixa','Just per sota del gluti, dret i amb el pes repartit.'],['calf','Bessó','Al punt més gruixut, dret.']];
+const PERN=Object.fromEntries(PER.map(p=>[p[0],p[1]]));
+const PHASES={cut:{n:'Definició (dèficit)',lo:-.7,hi:-.4,d:"Perdre greix mantenint el múscul: entre −0,4 i −0,7 % del pes per setmana. Pèrdues més lentes conserven millor la massa magra."},maint:{n:'Recomposició / manteniment',lo:-.25,hi:.15,d:"Pes estable (±0,25 % setmanal), cintura igual o més petita i perímetres musculars a l'alça."},bulk:{n:'Volum (superàvit)',lo:.25,hi:.5,d:"Guanyar múscul limitant el greix: +0,25 a +0,5 % del pes per setmana (més a prop del 0,25 % si ja tens molta experiència)."}};
+const WK2MUS={sh:['espatlles'],chest:['pit','esquena'],arm:['biceps','triceps'],armf:['biceps'],thigh:['quadriceps','isquios','glutis'],calf:['bessons']};
+const bodyL=()=>(S.body||[]).slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.ts-b.ts);
+function lastVal(k,date){const L=bodyL();for(let i=L.length-1;i>=0;i--){const b=L[i];if(b.date<=date&&num(b[k])>0)return{v:num(b[k]),date:b.date}}return null}
+function avgW(date){const L=bodyL().filter(b=>num(b.w)>0&&b.date<=date&&b.date>addD(date,-7));if(L.length)return L.reduce((a,b)=>a+num(b.w),0)/L.length;const l=lastVal('w',date);return l?l.v:null}
+function bodyAt(date){const p=S.profile||DEFPROF,h=num(p.height),w=avgW(date);const g=k=>{const l=lastVal(k,date);return l&&diffD(l.date,date)<=35?l.v:null};
+ const waist=g('waist'),neck=g('neck'),hip=g('hip');const female=p.sex==='d';let navy=null,rfm=null;
+ if(h&&waist&&neck&&waist>neck){navy=female?(hip?495/(1.29579-.35004*Math.log10(waist+hip-neck)+.221*Math.log10(h))-450:null):495/(1.0324-.19077*Math.log10(waist-neck)+.15456*Math.log10(h))-450}
+ if(h&&waist)rfm=64-20*(h/waist)+(female?12:0);
+ const ests=[navy,rfm].filter(v=>v!=null&&v>2&&v<60);const bf=ests.length?ests.reduce((a,b)=>a+b,0)/ests.length:null;
+ const fm=bf!=null&&w?w*bf/100:null,lm=bf!=null&&w?w-fm:null,hm=h/100;
+ return{w,h,waist,neck,hip,navy,rfm,bf,fm,lm,bmi:w&&h?w/(hm*hm):null,whtr:waist&&h?waist/h:null,ffmi:lm?lm/(hm*hm)+6.1*(1.8-hm):null}}
+function rateW(date,weeks){const a=avgW(addD(date,-7*weeks)),b=avgW(date);if(!a||!b)return null;const L=bodyL().filter(x=>num(x.w)>0&&x.date<=addD(date,-7*weeks));if(!L.length)return null;return(b/a-1)*100/weeks}
+let bodyMetric='bf';
+const BMET={w:['Pes','kg'],bf:['% greix estimat','%'],lm:['Massa magra','kg'],fm:['Massa grassa','kg'],ffmi:['FFMI','kg/m²'],waist:['Cintura','cm'],...Object.fromEntries(PER.filter(p=>p[0]!=='waist').map(p=>[p[0],[p[1],'cm']]))};
+function seriesFor(k){const L=bodyL();const dates=[...new Set(L.map(b=>b.date))];return dates.map(d=>{let v;if(['w','bf','lm','fm','ffmi'].includes(k)){const e=bodyAt(d);v=k==='w'?e.w:e[k]}else{const b=L.filter(x=>x.date===d&&num(x[k])>0).pop();v=b?num(b[k]):null}return{d,v}}).filter(x=>x.v!=null)}
+const sgn=(v,dig=1)=>{v=dig?Math.round(v*10)/10:Math.round(v);return(v>0?'+':v<0?'−':'±')+(dig?n1(Math.abs(v)):n0(Math.abs(v)))};
+function rBody(el,h){const p=S.profile||DEFPROF,L=bodyL(),t=today();
+ if(!L.length){el.innerHTML=h+`<div class="card"><p class="ct">Controla la teva composició corporal</p><p class="muted">Registra el pes i els perímetres (com a mínim cintura i coll) un cop per setmana. Calcularé el percentatge de greix aproximat, la massa magra, el FFMI i la relació cintura/alçada, i cada 4 setmanes et faré un informe comparant els objectius amb els resultats.</p><button class="btn pri full" data-act="addbody">Afegir mesures</button></div>`+methodsCard();return}
+ const E=bodyAt(t),E4=bodyAt(addD(t,-28)),ph=PHASES[p.phase||'maint'],r=rateW(t,Math.min(4,Math.max(1,Math.floor(diffD(L[0].date,t)/7)))),last=L[L.length-1];
+ const d4=(a,b)=>a!=null&&b!=null&&L[0].date<=addD(t,-21)?`<span class="muted num" style="font-size:13px"> ${sgn(a-b)} en 4 setm.</span>`:'';
+ const tile=(l,v,u,dv,c)=>`<div class="card" style="background:var(--c2);margin:0"><div class="muted" style="font-size:13px;font-weight:600">${l}</div><div class="big num" style="font-size:24px${c?';color:'+c:''}">${v}<span class="unit">${u}</span></div>${dv||''}</div>`;
+ let x=h;
+ if(diffD(last.date,t)>=7)x+=`<div class="card row"><div class="sp"><div style="font-weight:600">Toca mesurar-te</div><div class="muted" style="font-size:14px">Últimes mesures: ${fD(last.date)}. Fes-ho un cop per setmana, en les mateixes condicions.</div></div><button class="btn sm pri" data-act="addbody">Afegir</button></div>`;
+ x+=`<div class="card"><div class="row"><p class="ct sp">Composició estimada</p><button class="btn sm pri" data-act="addbody">+ Mesures</button></div>`;
+ if(E.bf!=null){const rng=[E.navy,E.rfm].filter(v=>v!=null);x+=`<div class="row" style="gap:16px;margin:8px 0 12px;align-items:flex-end"><div><div class="big num" style="font-size:44px;color:var(--org)">${n1(E.bf)}<span class="unit" style="font-size:20px">%</span></div><div class="muted" style="font-size:13px">greix corporal${rng.length>1?` · interval ${n1(Math.min(...rng))}–${n1(Math.max(...rng))} %`:''}</div></div><div class="sp">${d4(E.bf,E4.bf)}</div></div>`}
+ else x+=`<p class="muted">Per estimar el % de greix necessito la cintura i el coll${p.sex==='d'?' (i el maluc)':''}, i la teva alçada al perfil.</p>`;
+ x+=`<div class="grid2">${tile('Pes (mitjana 7 dies)',E.w?n1(E.w):'—','kg',d4(E.w,E4.w))}${tile('Massa magra',E.lm?n1(E.lm):'—','kg',d4(E.lm,E4.lm),'var(--grn)')}${tile('Massa grassa',E.fm?n1(E.fm):'—','kg',d4(E.fm,E4.fm))}${tile('FFMI ajustat',E.ffmi?n1(E.ffmi):'—','',d4(E.ffmi,E4.ffmi))}${tile('Cintura / alçada',E.whtr?(Math.round(E.whtr*100)/100).toLocaleString('ca'):'—','',E.whtr?`<div class="muted" style="font-size:12.5px">${E.whtr<.5?'Per sota de 0,5: risc baix':'0,5 o més: risc cardiometabòlic augmentat'}</div>`:'',E.whtr?(E.whtr<.5?'var(--grn)':'var(--org)'):'')}${tile('IMC',E.bmi?n1(E.bmi):'—','',`<div class="muted" style="font-size:12.5px">No distingeix múscul de greix</div>`)}</div></div>`;
+ const ok=r!=null&&r>=ph.lo-.15&&r<=ph.hi+.15;
+ x+=`<div class="card"><div class="row"><p class="ct sp">Fase: ${ph.n}</p><button class="btn sm" data-act="phase">Canviar</button></div><p class="muted" style="font-size:14px;margin:4px 0 10px">${ph.d}</p><div class="row"><div class="sp"><div class="muted" style="font-size:13px">Objectiu</div><div class="num" style="font-weight:700">${sgn(ph.lo,1)} a ${sgn(ph.hi,1)} %/setm.</div><div class="muted num" style="font-size:12.5px">${E.w?`${sgn(E.w*ph.lo/100,1)} a ${sgn(E.w*ph.hi/100,1)} kg/setm.`:''}</div></div><div class="sp"><div class="muted" style="font-size:13px">Real (tendència)</div><div class="num" style="font-weight:700;color:${r==null?'var(--t2)':ok?'var(--grn)':'var(--org)'}">${r==null?'Calen 2 setmanes':sgn(r,1)+' %/setm.'}</div><div class="muted num" style="font-size:12.5px">${r!=null&&E.w?sgn(E.w*r/100,1)+' kg/setm.':''}</div></div></div></div>`;
+ x+=`<div class="card"><p class="ct">Evolució</p><div class="chips" style="margin:8px 0">${Object.keys(BMET).map(k=>`<button class="chip ${bodyMetric===k?'on':''}" data-act="bmetric" data-k="${k}">${BMET[k][0]}</button>`).join('')}</div><div class="fig" id="ch-body"></div></div>`;
+ const first=L[0].date;x+=`<div class="card"><p class="ct">Perímetres</p><table class="vt"><thead><tr><th>Zona</th><th>Ara</th><th>4 setm.</th><th>Total</th></tr></thead><tbody>${PER.map(([k,n])=>{const a=lastVal(k,t);if(!a)return'';const b=lastVal(k,addD(t,-28)),f=lastVal(k,first);const wk=(p.weak||[]).some(m=>(WK2MUS[k]||[]).includes(m));const col=v=>v==null?'':k==='waist'?(v<0?'var(--grn)':v>0?'var(--org)':''):(v>0?'var(--grn)':v<0?'var(--org)':'');const c4=b&&b.date!==a.date?a.v-b.v:null,ct=f&&f.date!==a.date?a.v-f.v:null;return`<tr><td>${n}${wk?' <span style="color:var(--org)">●</span>':''}</td><td>${n1(a.v)}</td><td style="color:${col(c4)}">${c4==null?'—':sgn(c4)}</td><td style="color:${col(ct)}">${ct==null?'—':sgn(ct)}</td></tr>`}).join('')}</tbody></table><p class="muted" style="font-size:12.5px;margin:0">cm · ● zona d'un punt feble. Diferències d'1 cm o menys poden ser error de mesura.</p></div>`;
+ x+=`<details class="card"><summary class="ct">Historial de mesures (${L.length})</summary>${L.slice().reverse().map(b=>`<div class="it" style="display:flex;align-items:center;gap:8px;padding:10px 0;border-top:.5px solid var(--c3)"><div class="sp"><div style="font-weight:600">${fD(b.date)}${num(b.w)?` · ${n1(num(b.w))} kg`:''}</div><div class="muted num" style="font-size:13px">${PER.filter(([k])=>num(b[k])).map(([k,n])=>n.split(' ')[0]+' '+n1(num(b[k]))).join(' · ')}</div></div><button class="btn sm" data-act="editbody" data-id="${b.id}">Editar</button></div>`).join('')}</details>`+methodsCard();
+ el.innerHTML=x;
+ const sr=seriesFor(bodyMetric);chart($('#ch-body'),{type:'line',vals:sr.map(s=>s.v),labels:sr.map(s=>fD(s.d).replace(/\.$/,'')),color:bodyMetric==='bf'||bodyMetric==='fm'?'var(--org)':'var(--grn)'})}
+function methodsCard(){return`<details class="card"><summary class="ct">Com es calcula i fins a quin punt és fiable</summary><div class="muted" style="font-size:14px"><p><b style="color:var(--t)">% de greix:</b> mitjana de dues equacions validades contra DXA. RFM (Woolcott i Bergman, 2018): 64 − 20 × alçada/cintura (+12 en dones). Equació de la Marina dels EUA (Hodgdon i Beckett): cintura, coll i alçada (i maluc en dones). L'RFM té un error típic d'uns 3,5 punts, i la de la Marina tendeix a infraestimar-lo.</p><p><b style="color:var(--t)">Massa magra</b> = pes × (1 − % greix). <b style="color:var(--t)">FFMI</b> = massa magra / alçada² + 6,1 × (1,8 − alçada), normalitzat a 1,80 m (Kouri, 1995).</p><p><b style="color:var(--t)">Cintura/alçada:</b> per sota de 0,5 indica risc cardiometabòlic baix; detecta millor el risc que l'IMC.</p><p style="margin:0"><b style="color:var(--t)">El més útil és la tendència, no el valor absolut.</b> Mesura't sempre igual: al matí, en dejú, després d'anar al lavabo, amb la mateixa cinta i sense tensar-la. Pesa't 2–7 dies per setmana; l'app fa la mitjana de 7 dies.</p></div></details>`}
+function bodySheet(id){const p=S.profile||DEFPROF;const ex=id?(S.body||[]).find(b=>b.id===id):null;const lastB={};PER.forEach(([k])=>{const l=lastVal(k,today());if(l)lastB[k]=l.v});const lw=lastVal('w',today());
+ sheet(`<h3>${ex?'Editar mesures':'Afegir mesures'}</h3><p class="muted" style="margin-top:-6px;font-size:14px">Al matí, en dejú i sempre en les mateixes condicions. Pots desar només el pes si avui no et mesures.</p>
+ <div class="fx"><div class="fld"><label for="b-date">Data</label><input id="b-date" type="date" value="${ex?ex.date:today()}"></div><div class="fld"><label for="b-w">Pes (kg)</label><input id="b-w" class="num" inputmode="decimal" value="${ex&&num(ex.w)?String(ex.w).replace('.',','):''}" placeholder="${lw?n1(lw.v):''}"></div></div>
+ <p class="ct" style="font-size:15px">Perímetres (cm)</p>${PER.map(([k,n,hint])=>`<div class="fld"><label for="b-${k}">${n}${k==='waist'||k==='neck'||(k==='hip'&&p.sex==='d')?' · necessari per al % de greix':''}</label><input id="b-${k}" class="num" inputmode="decimal" value="${ex&&num(ex[k])?String(ex[k]).replace('.',','):''}" placeholder="${lastB[k]?n1(lastB[k]):''}"><div class="muted" style="font-size:12px;margin:4px 2px 0">${esc(hint)}</div></div>`).join('')}
+ <button class="btn pri full" id="b-save">Desar</button>${ex?'<div style="height:10px"></div><button class="btn full red" id="b-del">Eliminar aquest registre</button>':''}`,s=>{
+  s.querySelector('#b-save').onclick=()=>{const g=k=>s.querySelector('#b-'+k).value.trim();const o=ex||{id:uid(),ts:Date.now()};o.date=g('date')||today();o.w=g('w')?num(g('w')):'';PER.forEach(([k])=>{o[k]=g(k)?num(g(k)):''});
+   if(!o.w&&!PER.some(([k])=>o[k])){toast('Introdueix almenys un valor');return}
+   const bad=PER.find(([k])=>o[k]&&(o[k]<15||o[k]>200));if(bad){toast(`Revisa ${bad[1].toLowerCase()}: ha de ser en cm`);return}
+   if(o.w&&(o.w<30||o.w>300)){toast('Revisa el pes');return}
+   S.body=S.body||[];if(!ex)S.body.push(o);save();closeSheet();render();toast('Mesures desades')};
+  const d=s.querySelector('#b-del');if(d)d.onclick=()=>{S.body=S.body.filter(b=>b.id!==id);save();closeSheet();render()}})}
+function phaseSheet(){const p=S.profile||DEFPROF;sheet(`<h3>Fase nutricional</h3><p class="muted" style="margin-top:-6px;font-size:14px">Defineix quin canvi de pes i de composició és l'objectiu. Els informes compararan el resultat real amb aquest objectiu.</p>${Object.entries(PHASES).map(([k,v])=>`<button class="card" style="display:block;width:100%;text-align:left;background:${(p.phase||'maint')===k?'var(--c3)':'var(--c2)'}" data-act="setphase" data-k="${k}"><div style="font-weight:700">${v.n}${(p.phase||'maint')===k?' ✓':''}</div><div class="muted" style="font-size:13.5px">${v.d}</div></button>`).join('')}`)}
+
+/* ---------- Periodic report: target (phase + routine) vs real ---------- */
+let repWeeks=4;
+function simRatio(it,kg,reps,weeks){const e=EX[it.ex];let k=kg,r=reps;const inc=incFor(e),e0=e1(effKg(e,k),r,'');let mx=e0;for(let i=0;i<weeks;i++){if(r>=it.rmax){k+=inc;r=it.rmin}else r=Math.min(it.rmax,r+1);mx=Math.max(mx,e1(effKg(e,k),r,''))}return e0?mx/e0:1}
+function bestInRange(exId,a,b){let best=null;S.workouts.forEach(w=>{if(w.date<a||w.date>b)return;w.exs.forEach(x=>{if(x.ex!==exId)return;x.sets.forEach(s=>{if(!s.done)return;const v=e1(effKg(EX[exId],s.kg),+s.reps,s.rir);if(!best||v>best.v)best={v,kg:num(s.kg),reps:+s.reps,date:w.date}})})});return best}
+function report(weeks){const p=S.profile||DEFPROF,P=S.program,t=today(),st=addD(t,-7*weeks),ph=PHASES[p.phase||'maint'],rows=[],notes=[];
+ const L=bodyL();const A=bodyAt(st),B=bodyAt(t);const hasBody=L.some(b=>b.date<=addD(st,7))&&L.some(b=>b.date>=addD(t,-10));
+ const ver=(ok,near)=>ok?['good','Assolit']:near?['mid','A prop']:['bad','No assolit'];
+ if(hasBody&&A.w&&B.w){const lo=A.w*ph.lo/100*weeks,hi=A.w*ph.hi/100*weeks,dv=B.w-A.w;const ok=dv>=lo-.3&&dv<=hi+.3,near=dv>=lo-1&&dv<=hi+1;
+  rows.push(['Pes',`${sgn(lo)} a ${sgn(hi)} kg`,`${sgn(dv)} kg`,...ver(ok,near)]);
+  const rw=(B.w/A.w-1)*100/weeks;if(p.phase==='cut'&&rw<-1)notes.push(['bad',`Perds ${n1(-rw)} % del pes per setmana. A ritmes de l'1,4 % setmanal s'ha vist menys pèrdua de greix i pitjor conservació del múscul que al 0,7 %: puja lleugerament la ingesta.`]);
+  if(p.phase==='bulk'&&rw>.6)notes.push(['mid',`Guanyes ${n1(rw)} % del pes per setmana, per sobre del 0,25–0,5 % recomanat: probablement estàs acumulant més greix del necessari. Redueix una mica el superàvit.`]);
+  if(p.phase==='bulk'&&rw<.15)notes.push(['mid','El pes gairebé no puja: per guanyar múscul en fase de volum cal un superàvit petit (≈10–20 % sobre manteniment).']);
+  if(p.phase==='cut'&&rw>-.25)notes.push(['mid','El pes baixa molt poc per a una definició. Revisa la ingesta o l\'activitat diària.'])}
+ if(hasBody&&A.bf!=null&&B.bf!=null){const d=B.bf-A.bf;const tgt=p.phase==='cut'?'Baixar':p.phase==='bulk'?'Pujar ≤ 1 punt':'Baixar o mantenir';const ok=p.phase==='cut'?d<-.3:p.phase==='bulk'?d<=1:d<=.2;
+  rows.push(['% greix',tgt,`${sgn(d)} punts (${n1(B.bf)} %)`,...ver(ok,p.phase==='cut'?d<=0:d<=1.5)]);
+  const dl=B.lm-A.lm;const tl=p.phase==='cut'?'Mantenir (≥ −1 kg)':'Pujar';const okl=p.phase==='cut'?dl>=-1:dl>0;
+  rows.push(['Massa magra',tl,`${sgn(dl)} kg`,...ver(okl,p.phase==='cut'?dl>=-2:dl>=-.5)])}
+ const pv=k=>{const a=L.filter(b=>num(b[k])&&b.date<=addD(st,7)).pop()||L.find(b=>num(b[k])&&b.date>=st),b=[...L].reverse().find(b=>num(b[k])&&b.date>=addD(t,-10));return a&&b&&a.id!==b.id?[num(a[k]),num(b[k])]:null};
+ const wv=pv('waist');if(wv){const d=wv[1]-wv[0];const tg=p.phase==='cut'?'Baixar':p.phase==='bulk'?`≤ +${n1(weeks/4)} cm`:'Baixar o mantenir';const ok=p.phase==='cut'?d<0:p.phase==='bulk'?d<=weeks/4:d<=.3;rows.push(['Cintura',tg,`${sgn(d)} cm`,...ver(ok,d<=weeks/4+1)])}
+ const wk=p.weak||[];PER.forEach(([k,n])=>{if(k==='waist'||k==='neck'||k==='hip'||k==='fore')return;const pri=(WK2MUS[k]||[]).some(m=>wk.includes(m));if(!pri)return;const v=pv(k);if(!v)return;const d=v[1]-v[0];const tg=p.phase==='cut'?'Mantenir (≥ −0,5 cm)':'Pujar';const ok=p.phase==='cut'?d>=-.5:d>.2;rows.push([n+' (punt feble)',tg,`${sgn(d)} cm`,...ver(ok,d>=-.5)])});
+ const sr=[];if(P){const seen=new Set();P.days.forEach(d=>d.items.forEach((it,i)=>{const e=EX[it.ex];if(!e||seen.has(it.ex))return;if(!(i===0||BIG.has(it.ex)||(wk.includes(e.m)&&e.t==='c')))return;seen.add(it.ex);
+  const a=bestInRange(it.ex,st,addD(st,13)),b=bestInRange(it.ex,addD(t,-13),t);if(!a||!b||a.date===b.date)return;
+  let lw=0;for(let k=0;k<weeks;k++){const mi=mesoInfo(addD(st,7*k));if(mi&&!mi.deload)lw++}const span=Math.max(1,Math.round(diffD(a.date,b.date)/7*lw/weeks));
+  const av=a.v,tv=av*simRatio(it,a.kg,a.reps,span),bv=b.v;
+  const ok=bv>=tv*.98,near=bv>=av;sr.push([e.n,`${n1(av)} → ${n1(tv)} kg`,`${n1(bv)} kg (${sgn((bv/av-1)*100)} %)`,...ver(ok,near)])}))}
+ let pl=0,dn=0,ps=0,ds=0;if(P){for(let d=st;d<=t;d=addD(d,1)){const k=plannedIdx(d);if(k>=0&&d<t){pl++;const mi=mesoInfo(d);ps+=Math.round(P.days[k].items.reduce((a,i)=>a+i.sets,0)*(mi&&mi.deload?.5:1))}}
+  S.workouts.forEach(w=>{if(w.date>=st&&w.date<t){dn++;ds+=w.exs.reduce((a,x)=>a+x.sets.filter(s=>s.done).length,0)}})}
+ const adh=pl?Math.min(1,dn/pl):null;const cm=S.cardio.filter(c=>c.date>=st&&c.date<=t).reduce((a,c)=>a+num(c.min),0)/weeks;
+ const fails=sr.filter(r=>r[3]==='bad').length;
+ if(adh!=null&&adh<.8)notes.push(['bad',`Has fet el ${n0(adh*100)} % de les sessions previstes. L'adherència és el primer factor a millorar abans de canviar res més.`]);
+ else if(sr.length&&fails>sr.length/2)notes.push(['mid','La força ha progressat menys del que preveia la rutina tot i entrenar amb regularitat. Revisa el son, l\'energia disponible i la proteïna (≈1,6 g/kg/dia), i comprova que el RIR registrat sigui real.']);
+ else if(sr.length&&!fails)notes.push(['good','La força avança al ritme que preveu la rutina o més ràpid.']);
+ if(hasBody&&p.phase==='cut'&&B.lm!=null&&A.lm!=null&&B.lm-A.lm<-1.5)notes.push(['bad','La massa magra estimada baixa més d\'1,5 kg. Prioritza la proteïna, redueix el dèficit i mantén la intensitat de la força.']);
+ if(hasBody&&p.phase!=='cut'&&B.lm!=null&&A.lm!=null&&B.lm-A.lm>.5&&B.bf<=A.bf)notes.push(['good','Guanyes massa magra sense augmentar el % de greix: recomposició en marxa.']);
+ if(R0ok(rows,notes))notes.push(...R0ok(rows,notes));
+ if(!hasBody)notes.push(['info','Per comparar la composició corporal necessito mesures a l\'inici i al final del període. Mesura\'t cada setmana.']);
+ return{st,t,rows,sr,adh,pl,dn,ps,ds,cm,notes,A,B,hasBody}}
+function R0ok(rows,notes){if(!rows.length)return null;const g=rows.filter(r=>r[3]==='good').length;if(g===rows.length)return[['good','Composició corporal en línia amb l\'objectiu de la fase: segueix igual.']];if(g>=rows.length/2)return[['mid',`Composició corporal: ${g} de ${rows.length} indicadors en línia amb l'objectiu. Revisa els que no arriben.`]];return[['bad',`Composició corporal: només ${g} de ${rows.length} indicadors en línia amb l'objectiu de la fase. Revisa la ingesta i el pla.`]]}
+function rReport(el,h){const p=S.profile||DEFPROF,R=report(repWeeks),ph=PHASES[p.phase||'maint'];S.lastReport=today();save();
+ const tbl=(head,rows)=>`<table class="vt"><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr><td style="font-weight:600">${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td style="color:${LV[r[3]]};font-weight:700;font-size:17px" aria-label="${r[4]}" title="${r[4]}">${r[3]==='good'?'✓':r[3]==='mid'?'≈':'✗'}</td></tr>`).join('')}</tbody></table>`;
+ let x=h+`<div class="chips" style="margin-bottom:12px">${[4,8,12].map(w=>`<button class="chip ${repWeeks===w?'on':''}" data-act="repw" data-w="${w}">${w} setmanes</button>`).join('')}</div>`;
+ x+=`<div class="card"><div class="muted" style="font-weight:600">Informe de progrés</div><p class="ct" style="font-size:22px;margin:2px 0 4px">${fD(R.st)} – ${fD(R.t)}</p><p class="muted" style="margin:0;font-size:14px">Objectiu: ${esc(GOALS[p.goal]?.n||'')} · Fase: ${esc(ph.n)}</p></div>`;
+ const all=[...R.rows,...R.sr],okN=all.filter(r=>r[3]==='good').length;
+ if(all.length)x+=`<div class="card row" style="gap:16px">${rings([{p:all.length?okN/all.length:0,c:'var(--grn)'},{p:R.adh||0,c:'var(--red)'},{p:R.cm/150,c:'var(--cy)'}],96)}<div><div class="num" style="font-weight:700"><span style="color:var(--grn)">${okN}/${all.length}</span> objectius assolits</div><div class="num" style="font-weight:700"><span style="color:var(--red)">${R.adh==null?'—':n0(R.adh*100)+' %'}</span> sessions fetes (${R.dn}/${R.pl})</div><div class="num" style="font-weight:700"><span style="color:var(--cy)">${n0(R.cm)}</span> min de cardio/setm.</div></div></div>`;
+ x+=`<div class="card"><p class="ct">Conclusions</p>${R.notes.map(([k,t])=>`<div class="an"><span class="dot" style="background:${LV[k]}"></span><span>${esc(t)}</span></div>`).join('')||'<p class="muted">Encara no hi ha prou dades.</p>'}</div>`;
+ if(R.rows.length)x+=`<div class="card"><p class="ct">Cos: objectiu vs real</p>${tbl(['','Objectiu','Real',''],R.rows)}<p class="muted" style="font-size:12.5px;margin:0"><span style="color:var(--grn)">✓</span> assolit · <span style="color:var(--org)">≈</span> a prop · <span style="color:var(--red)">✗</span> no assolit. Objectius segons la fase «${esc(ph.n)}». Mitjanes de pes de 7 dies; el % de greix és una estimació (±3–4 punts), però la tendència és fiable si et mesures sempre igual.</p></div>`;
+ if(R.sr.length)x+=`<div class="card"><p class="ct">Força: objectiu de la rutina vs real</p>${tbl(['Exercici','Objectiu e1RM','Real',''],R.sr)}<p class="muted" style="font-size:12.5px;margin:0">L'objectiu aplica la doble progressió de la rutina (+1 rep per setmana fins al màxim del rang, i llavors puja pes) des de la millor sèrie de les 2 primeres setmanes del període. El real és la millor sèrie de les 2 últimes.</p></div>`;
+ else x+=`<div class="card muted">Per comparar la força calen entrenaments registrats a l'inici i al final del període.</div>`;
+ x+=`<div class="card"><p class="ct">Volum d'entrenament</p><div class="bars"><div class="br"><span>Sessions</span><span class="tr"><span class="fl" style="display:block;width:${R.pl?Math.min(100,R.dn/R.pl*100):0}%"></span></span><span class="v">${R.dn}/${R.pl}</span></div><div class="br"><span>Sèries</span><span class="tr"><span class="fl" style="display:block;width:${R.ps?Math.min(100,R.ds/R.ps*100):0}%"></span></span><span class="v">${R.ds}/${R.ps}</span></div><div class="br"><span>Cardio/setm.</span><span class="tr"><span class="fl" style="display:block;width:${Math.min(100,R.cm/150*100)}%;background:var(--cy)"></span></span><span class="v">${n0(R.cm)} min</span></div></div></div>`;
+ el.innerHTML=x}
 
 /* ---------- Views ---------- */
 let view='home',progWeek=null,planSeg='plan',libQ='',libM='',e1Sel=null,calMonth=null,draft=null;
@@ -639,6 +743,8 @@ function rHome(){const el=$('#v-home'),t=today();
   const cs=(P.cardio||[]).filter(c=>c[0]===wdOf(t));if(cs.length)h+=`<div class="card row">${ic(CT[cs[0][1]]?CT[cs[0][1]][1]:'heart','var(--cy)')}<div class="sp"><div style="font-weight:600">Cardio suggerit</div><div class="muted">${esc(cs[0][2])}</div></div></div>`;
   if(mi)h+=`<div class="card"><p class="ct">Mesocicle ${mi.num} · setmana ${mi.w+1} de ${mi.meso}</p><div class="meso">${Array.from({length:mi.meso},(_,i)=>`<span class="${i===mi.meso-1?'d':''} ${i<=mi.w?'on':''}"></span>`).join('')}</div><p class="muted" style="margin:0">${mi.deload?'Setmana de descàrrega: meitat de sèries, mateixos pesos, RIR 4 o més.':`Objectiu d'esforç: deixar <b style="color:var(--t)">${mi.rir} rep${mi.rir>1?'s':''} en reserva</b> (RIR ${mi.rir}).`}</p></div>`}
  if(S.workouts.length>=3&&(!S.lastBackup||diffD(S.lastBackup,t)>=14))h+=`<div class="card row"><div class="sp"><div style="font-weight:600">Fes una còpia de seguretat</div><div class="muted" style="font-size:14px">${S.lastBackup?'Fa més de 2 setmanes de l\'última.':'Encara no n\'has fet cap.'} Desa-la a Fitxers o iCloud.</div></div><button class="btn sm pri" data-act="export">Desar</button></div>`;
+ {const BL=bodyL();if(BL.length>=2&&diffD(BL[0].date,t)>=21&&(!S.lastReport||diffD(S.lastReport,t)>=28))h+=`<div class="card row" data-act="openrep" style="cursor:pointer"><div class="sp"><div style="font-weight:600;color:var(--grn)">Informe de progrés disponible</div><div class="muted" style="font-size:14px">Objectius de la rutina i de la fase comparats amb els teus resultats reals.</div></div><span style="color:var(--t3);font-size:22px">›</span></div>`;
+  else if(BL.length&&diffD(BL[BL.length-1].date,t)>=7)h+=`<div class="card row"><div class="sp"><div style="font-weight:600">Toca mesurar-te</div><div class="muted" style="font-size:14px">Pes i perímetres, un cop per setmana.</div></div><button class="btn sm pri" data-act="addbody">Afegir</button></div>`;}
  h+=`<div class="grid2" style="margin-bottom:12px"><button class="btn" data-act="start" data-d="">Entrenament lliure</button><button class="btn" data-act="cardio">Afegir cardio</button></div>`;
  h+=`<div class="card" data-act="weekly" style="cursor:pointer"><div class="row"><div class="sp"><p class="ct">Resum setmanal</p><p class="muted" style="margin:0">Gràfics, progrés i anàlisi de la setmana</p></div><span style="color:var(--t3);font-size:22px">›</span></div></div>`;
  const rec=[...S.workouts.map(w=>({d:w.date,t:w.start||0,h:`${ic('lift','var(--grn)')}<div class="sp"><div style="font-weight:600">${esc(w.name)}</div><div class="muted">${fD(w.date)} · ${w.exs.reduce((a,x)=>a+x.sets.length,0)} sèries</div></div>`})),...S.cardio.map(c=>({d:c.date,t:c.ts||0,h:`${ic(CT[c.type][1],'var(--cy)')}<div class="sp"><div style="font-weight:600">${CT[c.type][0]}</div><div class="muted">${fD(c.date)} · ${n0(num(c.min))} min ${cardioMetric(c)?'· '+cardioMetric(c):''}</div></div>`}))].sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:b.t-a.t).slice(0,5);
@@ -696,8 +802,11 @@ function auditSheet(){const P=S.program,A=audit(P),p=S.profile||DEFPROF;const fi
  <p class="ct" style="font-size:15px">Volum setmanal per múscul</p><table class="vt"><thead><tr><th>Múscul</th><th>Directes</th><th>Efectives</th><th>Objectiu</th><th>Dies</th></tr></thead><tbody>${A.rows.map(r=>{const c=r.d<r.t*.7?'var(--org)':r.d>r.t*1.45&&r.d>12?'var(--red)':'var(--grn)';return`<tr><td>${MUS[r.m]}${(p.weak||[]).includes(r.m)?' <span style="color:var(--org)">●</span>':''}</td><td style="color:${c}">${r.d}</td><td>${n1(r.e)}</td><td>~${r.t}</td><td>${r.f}</td></tr>`}).join('')}</tbody></table>
  <p class="muted" style="font-size:12.5px">Directes: sèries on el múscul és el principal. Efectives: + 0,5 per cada sèrie on hi participa de manera secundària. ● punt feble.</p><button class="btn full" data-act="close">Tanca</button>`)}
 
-function rProg(){const el=$('#v-prog');const ws=progWeek||monday(today());const D=weekData(ws),mi=mesoInfo(ws);
- let h=`<div class="sub">${mi?`Mesocicle ${mi.num} · setmana ${mi.w+1}${mi.deload?' · descàrrega':''}`:''}</div><h1>Progrés</h1>`;
+let progSeg='train';
+function rProg(){const el=$('#v-prog');const seg=`<div class="seg"><button class="${progSeg==='train'?'on':''}" data-act="pseg" data-s="train">Entrenament</button><button class="${progSeg==='body'?'on':''}" data-act="pseg" data-s="body">Cos</button><button class="${progSeg==='rep'?'on':''}" data-act="pseg" data-s="rep">Informe</button></div>`;
+ if(progSeg==='body')return rBody(el,hdr('Progrés','Composició corporal')+seg);if(progSeg==='rep')return rReport(el,hdr('Progrés','Objectiu vs real')+seg);rTrain(el,seg)}
+function rTrain(el,seg){const ws=progWeek||monday(today());const D=weekData(ws),mi=mesoInfo(ws);
+ let h=`<div class="sub">${mi?`Mesocicle ${mi.num} · setmana ${mi.w+1}${mi.deload?' · descàrrega':''}`:''}</div><h1>Progrés</h1>`+seg;
  h+=`<div class="row" style="margin-bottom:12px"><button class="btn sm" data-act="wk" data-n="-7" aria-label="Setmana anterior">‹</button><div class="sp" style="text-align:center;font-weight:700">${fD(ws)} – ${fD(addD(ws,6))}</div><button class="btn sm" data-act="wk" data-n="7" aria-label="Setmana següent" ${ws>=monday(today())?'disabled style="opacity:.3"':''}>›</button></div>`;
  h+=ringCard(ws);
  h+=`<div class="card"><p class="ct">Anàlisi</p>${analyze(ws).map(([k,t])=>`<div class="an"><span class="dot" style="background:${LV[k]}"></span><span>${esc(t)}</span></div>`).join('')}</div>`;
@@ -763,6 +872,14 @@ const REFS=[
 ['Schumann M et al. Compatibility of concurrent aerobic and strength training for skeletal muscle size and function. Sports Med. 2022.','https://pubmed.ncbi.nlm.nih.gov/34757594/'],
 ['Eddens L et al. The role of intra-session exercise sequence in the interference effect. Sports Med. 2018.','https://pubmed.ncbi.nlm.nih.gov/28917030/'],
 ['Huiberts RO et al. Concurrent strength and endurance training: impact of sex and training status. Sports Med. 2024.','https://pubmed.ncbi.nlm.nih.gov/37847373/'],
+['Woolcott OO, Bergman RN. Relative fat mass (RFM) as a new estimator of whole-body fat percentage. Sci Rep. 2018.','https://pmc.ncbi.nlm.nih.gov/articles/PMC6054651/'],
+['Hodgdon JA, Beckett MB. Prediction of percent body fat for U.S. Navy men and women from body circumferences and height. NHRC Reports 84-11 i 84-29. 1984.','https://apps.dtic.mil/sti/tr/pdf/ADA143890.pdf'],
+['Potter AW et al. Circumference-based predictions of body fat revisited (vs DXA). Front Physiol. 2022.','https://www.frontiersin.org/articles/10.3389/fphys.2022.868627/full'],
+['Kouri EM et al. Fat-free mass index in users and nonusers of anabolic-androgenic steroids. Clin J Sport Med. 1995.','https://pubmed.ncbi.nlm.nih.gov/?term=Kouri+fat-free+mass+index+anabolic+steroids+1995'],
+['Ashwell M et al. Waist-to-height ratio is a better screening tool than waist circumference and BMI. Obes Rev. 2012.','https://pubmed.ncbi.nlm.nih.gov/22106927/'],
+['Garthe I et al. Effect of two different weight-loss rates on body composition and strength in elite athletes. IJSNEM. 2011.','https://pubmed.ncbi.nlm.nih.gov/21558571/'],
+['Iraki J et al. Nutrition recommendations for bodybuilders in the off-season. Sports. 2019.','https://pubmed.ncbi.nlm.nih.gov/31247944/'],
+['Morton RW et al. Protein supplementation and resistance training-induced gains in muscle mass and strength: meta-analysis. Br J Sports Med. 2018.','https://pubmed.ncbi.nlm.nih.gov/28698222/'],
 ['Foster C et al. A new approach to monitoring exercise training (session RPE). J Strength Cond Res. 2001.','https://pubmed.ncbi.nlm.nih.gov/?term=Foster+new+approach+to+monitoring+exercise+training+2001'],
 ['Bull FC et al. WHO 2020 guidelines on physical activity and sedentary behaviour. Br J Sports Med. 2020.','https://pubmed.ncbi.nlm.nih.gov/33239350/']];
 
@@ -861,6 +978,8 @@ function demo(){if(!S.profile)S.profile=JSON.parse(JSON.stringify(DEFPROF));
   [[2,'swim',35,1.5+wk*.1,138,5],[4,'run',38-wk,6.4+wk*.2,150,6],[5,wk%2?'hyrox':'run',wk%2?82:55,wk%2?0:9.5,wk%2?168:146,wk%2?8:6]].forEach(([o,type,min,km,hr,rpe])=>{const date=addD(start,wk*7+o);if(date>today())return;const c={id:uid(),ts:pd(date).getTime(),date,type,min,km,hr:String(hr),rpe,notes:''};
    if(type==='hyrox'){c.st=['4:35','3:10','4:45','5:20','4:30','2:05','4:40','6:10'];c.run='38:30';c.rox='6:50';c.total=c.st.reduce((a,v)=>a+parseT(v),0)+parseT(c.run)+parseT(c.rox);c.min=Math.round(c.total/60);c.km=8}
    S.cardio.push(c)})}
+ S.body=[];const b0=addD(monday(today()),-56);for(let k=0;k<=8;k++){const d=addD(b0,k*7);if(d>today())break;const f=k/8;S.body.push({id:uid(),ts:pd(d).getTime(),date:d,w:Math.round((101.2-1.3*f+(k%2?.3:-.2))*10)/10,neck:41.5,sh:Math.round((126+1.6*f)*10)/10,chest:Math.round((112+.6*f)*10)/10,waist:Math.round((91-1.6*f)*10)/10,hip:104,arm:Math.round((38.5+.8*f)*10)/10,armf:Math.round((41.5+.9*f)*10)/10,fore:32.5,thigh:Math.round((63+.4*f)*10)/10,calf:40.5});[2,4].forEach(o=>{const d2=addD(d,o);if(d2<=today())S.body.push({id:uid(),ts:pd(d2).getTime(),date:d2,w:Math.round((101.2-1.3*f+(o===2?.4:0))*10)/10})})}
+ S.profile.phase=S.profile.phase||'maint';
  save();progWeek=null;draft=null;toast("Dades d'exemple carregades");go('home')}
 
 /* ---------- Events ---------- */
@@ -878,7 +997,7 @@ const ACT={
  addday:()=>{const used=S.program.days.map(d=>d.wd);const w=[0,1,2,3,4,5,6].find(x=>!used.includes(x));if(w==null){toast('Ja tens els 7 dies ocupats');return}S.program.days.push({name:'Dia '+(S.program.days.length+1),wd:w,items:[]});save();render()},
  dayopt:a=>dayOpt(+a.dataset.d),
  rename:()=>sheet(`<h3>Nom de la rutina</h3><input id="rn" value="${esc(S.program.name)}"><div style="height:10px"></div><button class="btn pri full" id="rnok">Desar</button>`,s=>{s.querySelector('#rnok').onclick=()=>{S.program.name=s.querySelector('#rn').value.trim()||S.program.name;save();closeSheet();render()}}),
- audit:()=>auditSheet(),weights:()=>weightsSheet(),
+ audit:()=>auditSheet(),pseg:a=>{progSeg=a.dataset.s;rProg();window.scrollTo(0,0)},addbody:()=>bodySheet(),editbody:a=>bodySheet(a.dataset.id),bmetric:a=>{bodyMetric=a.dataset.k;rProg()},phase:()=>phaseSheet(),setphase:a=>{if(!S.profile)S.profile=JSON.parse(JSON.stringify(DEFPROF));S.profile.phase=a.dataset.k;save();closeSheet();render();toast('Fase actualitzada')},repw:a=>{repWeeks=+a.dataset.w;rProg()},openrep:()=>{progSeg='rep';go('prog')},openbody:()=>{progSeg='body';go('prog')},weights:()=>weightsSheet(),
  fix:a=>{const A=audit(S.program);const o=A.out[+a.dataset.i];if(o&&o[2]){applyFix(S.program,o[2]);save();render();auditSheet();toast('Millora aplicada')}},
  fixall:()=>{let g=0;while(g++<6){const fx=audit(S.program).out.filter(o=>o[2]);if(!fx.length)break;fx.forEach(o=>applyFix(S.program,o[2]))}save();render();auditSheet();toast('Millores aplicades')},
  newr:()=>newRoutineSheet(),myr:()=>myRoutines(),
