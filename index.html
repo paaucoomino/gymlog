@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gym Log">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<title>Gym Log</title>
+<meta name="claude:search" content="Aplicació personal de gimnàs en català per registrar exercicis, sèries, pesos, repeticions i RIR, i activitats de cardio com córrer, nedar o Hyrox. Té calendari setmanal, genera rutines diferents segons l'objectiu, analitza rutines pròpies proposant millores, suggereix la sobrecàrrega progressiva i les setmanes de descàrrega, i mostra un resum setmanal amb anells i gràfics. Estètica fosca semblant a l'app Fitness de l'iPhone; és un registre d'entrenament o training log.">
+<style>
+/* VOICE: calm, sporty, zero clutter, like the iPhone Fitness app at night
+   IDEA: the activity-ring dashboard of a wrist watch, extended to a gym log
+   PICTURE: three concentric rings (sessions, sets, cardio) lead every summary
+   COLOUR+TYPE: pure black, graphite cards, ring red/lime/cyan; system SF Pro, bold large titles
+   LAYOUT: one column, large title per tab, cards, bottom tab bar, bottom sheets */
+:root{color-scheme:dark;--bg:#000;--c1:#1c1c1e;--c2:#2c2c2e;--c3:#3a3a3c;--t:#fff;--t2:#8e8e93;--t3:#636366;--red:#fa114f;--grn:#a6ff00;--cy:#00e1ff;--org:#ff9f0a;--blu:#0a84ff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--t);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+input,select,textarea{font-size:16px;background:var(--c2);border:0;border-radius:10px;padding:10px 12px;width:100%;outline:none}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--blu);outline-offset:1px}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 96px)}
+.view{display:none}.view.on{display:block}
+.sub{color:var(--t2);font-size:13px;font-weight:600}
+h1{font-size:34px;line-height:1.1;margin:2px 0 16px;font-weight:800;letter-spacing:-.5px}
+h2{font-size:20px;margin:24px 2px 10px;font-weight:700}
+.card{background:var(--c1);border-radius:16px;padding:16px;margin-bottom:12px}
+.ct{font-size:17px;font-weight:700;margin:0 0 4px}
+.muted{color:var(--t2);font-size:14px}
+.row{display:flex;align-items:center;gap:12px}
+.sp{flex:1}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border-radius:12px;background:var(--c2);font-weight:600;font-size:16px}
+.btn.pri{background:var(--grn);color:#000}.btn.red{color:var(--red)}.btn.full{width:100%}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px;border-radius:10px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.chip{display:inline-flex;align-items:center;min-height:34px;padding:0 13px;border-radius:17px;background:var(--c2);font-size:14px;font-weight:600;white-space:nowrap;flex:none}
+.chip.on{background:var(--t);color:#000}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.list .it{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:.5px solid var(--c3)}
+.list .it:first-child{border-top:0}
+.ic{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:none}
+.ic svg{width:20px;height:20px}
+.seg{display:flex;background:var(--c1);border-radius:10px;padding:2px;margin-bottom:14px}
+.seg button{flex:1;min-height:34px;border-radius:8px;font-weight:600;font-size:14px;color:var(--t2)}
+.seg button.on{background:var(--c3);color:var(--t)}
+</style>
+<div id="app">
+<section class="view on" id="v-home"></section>
+<section class="view" id="v-cal"></section>
+<section class="view" id="v-plan"></section>
+<section class="view" id="v-prog"></section>
+<section class="view" id="v-me"></section>
+</div>
+
+<style>
+.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;background:rgba(18,18,18,.88);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:.5px solid var(--c3);padding-bottom:env(safe-area-inset-bottom);z-index:20}
+.tabs button{flex:1;max-width:130px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 6px;font-size:10.5px;font-weight:600;color:var(--t3)}
+.tabs button svg{width:26px;height:26px}
+.tabs button.on{color:var(--grn)}
+</style>
+<nav class="tabs">
+<button class="on" data-act="tab" data-v="home" aria-label="Resum"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.6"/></svg>Resum</button>
+<button data-act="tab" data-v="cal" aria-label="Calendari"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Calendari</button>
+<button data-act="tab" data-v="plan" aria-label="Rutina"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>Rutina</button>
+<button data-act="tab" data-v="prog" aria-label="Progrés"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 20V13M12 20V5M19 20v-9"/></svg>Progrés</button>
+<button data-act="tab" data-v="me" aria-label="Perfil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6.5 8-6.5s7 2 8 6.5" stroke-linecap="round"/></svg>Perfil</button>
+</nav>
+
+<style>
+#wo{position:fixed;inset:0;background:var(--bg);z-index:30;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#wo .in{max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 8px) 14px calc(env(safe-area-inset-bottom) + 110px)}
+.wohd{position:sticky;top:0;z-index:2;background:rgba(0,0,0,.9);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);display:flex;align-items:center;gap:8px;padding:8px 0}
+.elapsed{flex:1;text-align:center;font-weight:700;font-size:17px;color:var(--grn)}
+.exc{background:var(--c1);border-radius:16px;padding:14px 12px 10px;margin-bottom:12px}
+.exn{font-weight:700;font-size:17px;color:var(--grn);text-align:left}
+.sug{background:rgba(166,255,0,.09);color:#d6ff8f;border-radius:10px;padding:8px 10px;font-size:13.5px;margin:8px 0}
+.sug.dl{background:rgba(0,225,255,.1);color:#a3f3ff}
+.shd,.srow{display:grid;grid-template-columns:24px minmax(0,1.2fr) minmax(0,1fr) minmax(0,.9fr) minmax(0,.9fr) 40px;gap:6px;align-items:center}
+.shd{font-size:11px;color:var(--t2);font-weight:700;text-transform:uppercase;padding:4px 0}
+.srow{padding:4px 0;border-radius:10px}
+.srow input,.srow select{padding:8px 4px;text-align:center;border-radius:8px;min-height:40px}
+.srow select{appearance:none;-webkit-appearance:none}
+.srow .prev{font-size:12.5px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow .sn{font-weight:700;color:var(--t2);text-align:center}
+.chk{width:40px;height:40px;border-radius:10px;background:var(--c2);display:grid;place-items:center}
+.chk svg{width:18px;height:18px;stroke:var(--t3)}
+.srow.done{background:rgba(166,255,0,.12)}
+.srow.done input,.srow.done select{background:transparent}
+.srow.done .chk{background:var(--grn)}.srow.done .chk svg{stroke:#000}
+#pill .btn{white-space:nowrap}
+#pill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 72px);z-index:40;background:var(--c2);border-radius:26px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 30px rgba(0,0,0,.6);font-weight:700}
+#pill .t{color:var(--cy);font-size:20px;min-width:56px}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translateX(-50%);background:var(--c2);padding:10px 16px;border-radius:20px;font-weight:600;font-size:14px;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+</style>
+<div id="wo" hidden><div class="in"></div></div>
+<div id="pill" hidden></div>
+<div id="toast"></div>
+
+<style>
+.sheet-wrap{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,0);transition:background .2s}
+.sheet-wrap.on{background:rgba(0,0,0,.55)}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;max-height:88vh;overflow-y:auto;background:var(--c1);border-radius:18px 18px 0 0;padding:8px 16px calc(env(safe-area-inset-bottom) + 20px);transform:translateY(100%);transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.sheet-wrap.on .sheet{transform:none}
+.grab{width:38px;height:5px;border-radius:3px;background:var(--c3);margin:0 auto 12px}
+.sheet h3{font-size:20px;margin:0 0 12px}
+.fld{margin-bottom:12px}.fld label{display:block;font-size:13px;color:var(--t2);font-weight:600;margin:0 0 5px 2px}
+.fx{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.bars .br{display:grid;grid-template-columns:96px minmax(0,1fr) 58px;gap:10px;align-items:center;font-size:14px;padding:5px 0}
+.bars .tr{height:10px;border-radius:5px;background:var(--c2);overflow:hidden}
+.bars .fl{height:100%;border-radius:5px;background:var(--grn)}
+.bars .v{text-align:right;color:var(--t2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.fig{position:relative;height:170px}.fig>svg{position:absolute;inset:0}
+.fig text{fill:var(--t2);font-size:11px}.fig text.vl{fill:var(--t);font-weight:600}
+.an{display:flex;gap:10px;padding:8px 0;font-size:15px;line-height:1.4}
+.dot{width:8px;height:8px;border-radius:50%;margin-top:7px;flex:none}
+.big{font-size:28px;font-weight:700;line-height:1.05}
+.unit{font-size:15px;color:var(--t2);font-weight:600;margin-left:2px}
+.meso{display:flex;gap:4px;margin:10px 0 6px}.meso span{flex:1;height:6px;border-radius:3px;background:var(--c3)}
+.meso span.d{background:rgba(0,225,255,.35)}.meso span.on{background:var(--grn)}.meso span.on.d{background:var(--cy)}
+details summary{cursor:pointer;list-style:none}details summary::-webkit-details-marker{display:none}
+.ref{font-size:13.5px;color:var(--t2);margin:8px 0}.ref a{color:var(--blu)}
+.empty{text-align:center;color:var(--t2);padding:28px 10px}
+.stepper{display:flex;align-items:center;gap:10px}.stepper button{width:44px;height:44px;border-radius:12px;background:var(--c2);font-size:22px;font-weight:600}
+.stepper b{min-width:30px;text-align:center;font-size:20px}
+.chips.wrap{flex-wrap:wrap;overflow:visible}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cw{text-align:center;font-size:11px;font-weight:700;color:var(--t2);text-transform:uppercase;padding-bottom:4px}
+.cd{aspect-ratio:1/1.08;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:6px;gap:5px;background:transparent}
+.cd.dl{background:rgba(0,225,255,.08)}.cd.out{opacity:.35}
+.cd .dn{font-size:15px;font-weight:600;width:28px;height:28px;line-height:28px;border-radius:50%;text-align:center}
+.cd.today .dn{background:var(--grn);color:#000}
+.mks{display:flex;gap:3px}
+.m{display:inline-block;width:7px;height:7px;border-radius:50%}
+.m.done{background:var(--grn)}.m.plan{border:1.5px solid var(--grn)}.m.miss{background:var(--red)}.m.cdone{background:var(--cy)}.m.cplan{border:1.5px solid var(--cy)}
+.lgd{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;font-size:12px;color:var(--t2)}.lgd span{display:inline-flex;align-items:center;gap:5px}
+.lgd .sw{display:inline-block;width:12px;height:12px;border-radius:3px;background:rgba(0,225,255,.25)}
+.vt{width:100%;border-collapse:collapse;font-size:14px;margin-bottom:8px}.vt th{font-size:11px;color:var(--t2);text-align:right;font-weight:700;padding:4px}.vt th:first-child,.vt td:first-child{text-align:left}
+.vt td{text-align:right;padding:7px 4px;border-top:.5px solid var(--c3);font-variant-numeric:tabular-nums}
+</style>
+<div id="sheet" class="sheet-wrap" hidden><div class="sheet"></div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const n1=v=>(Math.round(v*10)/10).toLocaleString('ca');
+const n0=v=>Math.round(v).toLocaleString('ca');
+const num=v=>{const x=parseFloat(String(v).replace(',','.'));return isNaN(x)?0:x};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const kfmt=v=>v>=1000?n1(v/1000)+'k':n0(v);
+
+/* ---------- Dates ---------- */
+const pad=n=>String(n).padStart(2,'0');
+const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const pd=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const today=()=>ds(new Date());
+const addD=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ds(d)};
+const monday=s=>{const d=pd(s);d.setDate(d.getDate()-(d.getDay()+6)%7);return ds(d)};
+const diffD=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
+const DW=['dl','dt','dc','dj','dv','ds','dg'];
+const DWL=['diumenge','dilluns','dimarts','dimecres','dijous','divendres','dissabte'];
+const MO=['gen.','febr.','març','abr.','maig','juny','jul.','ag.','set.','oct.','nov.','des.'];
+const fD=s=>{const d=pd(s);return d.getDate()+' '+MO[d.getMonth()]};
+const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+pad(s%60)};
+const hms=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600);return h?h+':'+pad(Math.floor(s%3600/60))+':'+pad(s%60):mmss(s)};
+const parseT=v=>{v=String(v||'').trim();if(!v)return 0;const p=v.split(':').map(Number);if(p.some(isNaN))return 0;return p.length===3?p[0]*3600+p[1]*60+p[2]:p.length===2?p[0]*60+p[1]:p[0]*60};
+
+/* ---------- Exercise library ---------- */
+const MUS={pit:'Pit',esquena:'Esquena',espatlles:'Espatlles',trapezi:'Trapezi',biceps:'Bíceps',triceps:'Tríceps',avantbras:'Avantbraç',quadriceps:'Quàdriceps',isquios:'Isquiotibials',glutis:'Glutis',adductors:'Adductors',bessons:'Bessons',abdominals:'Abdominals',lumbar:'Lumbar',cos:'Cos sencer'};
+const MAJOR=['pit','esquena','espatlles','biceps','triceps','quadriceps','isquios','glutis','bessons','abdominals'];
+const LOWER=['quadriceps','isquios','glutis','adductors','bessons'];
+const EQ={b:'Barra',m:'Manuelles',q:'Màquina',p:'Politja',s:'Multipower',c:'Pes corporal',k:'Kettlebell',d:'Disc',a:'Altres'};
+const RAW={
+pit:`Press banca amb barra|b|c|triceps,espatlles
+Press banca inclinat amb barra|b|c|triceps,espatlles
+Press banca declinat amb barra|b|c|triceps
+Press banca amb manuelles|m|c|triceps,espatlles
+Press inclinat amb manuelles|m|c|triceps,espatlles
+Press declinat amb manuelles|m|c|triceps
+Press banca al multipower|s|c|triceps,espatlles
+Press inclinat al multipower|s|c|triceps,espatlles
+Press de pit a màquina|q|c|triceps
+Press inclinat a màquina|q|c|triceps,espatlles
+Press de pit convergent (Hammer)|q|c|triceps
+Obertures amb manuelles|m|i
+Obertures inclinades amb manuelles|m|i
+Contractora (pec deck)|q|i
+Creuament de politges alt|p|i
+Creuament de politges mitjà|p|i
+Creuament de politges baix|p|i
+Fons en paral·leles (pit)|c|c|triceps,espatlles
+Fons assistits a màquina|q|c|triceps
+Flexions|c|c|triceps
+Flexions amb peus elevats|c|c|triceps,espatlles
+Flexions amb llast|c|c|triceps
+Pullover amb manuella|m|i|esquena
+Press Svend amb disc|d|i`,
+esquena:`Dominades|c|c|biceps
+Dominades supines|c|c|biceps
+Dominades amb llast|c|c|biceps
+Dominades assistides a màquina|q|c|biceps
+Tracció vertical prona|p|c|biceps
+Tracció vertical supina|p|c|biceps
+Tracció vertical amb agafada estreta|p|c|biceps
+Tracció vertical unilateral|p|c|biceps
+Tracció vertical a màquina|q|c|biceps
+Rem amb barra|b|c|biceps,espatlles
+Rem Pendlay|b|c|biceps
+Rem Yates (supí)|b|c|biceps
+Rem amb manuella a una mà|m|c|biceps
+Rem amb manuelles amb pit recolzat|m|c|biceps,espatlles
+Rem en T|b|c|biceps
+Rem en T amb suport de pit|q|c|biceps
+Rem Meadows|b|c|biceps
+Rem Seal|b|c|biceps,espatlles
+Rem assegut a politja|p|c|biceps
+Rem assegut a màquina|q|c|biceps
+Rem unilateral convergent (Hammer)|q|c|biceps
+Rem al multipower|s|c|biceps
+Rem invertit|c|c|biceps
+Pullover a politja alta|p|i
+Pullover a màquina|q|i
+Pes mort convencional|b|c|isquios,glutis,quadriceps,lumbar`,
+espatlles:`Press militar amb barra|b|c|triceps
+Press militar assegut amb manuelles|m|c|triceps
+Press Arnold|m|c|triceps
+Press d'espatlles a màquina|q|c|triceps
+Press d'espatlles al multipower|s|c|triceps
+Press landmine|b|c|triceps,pit
+Push press|b|c|triceps,quadriceps
+Elevacions laterals amb manuelles|m|i
+Elevacions laterals a politja|p|i
+Elevacions laterals a màquina|q|i
+Elevacions laterals inclinat amb manuella|m|i
+Elevacions frontals amb manuelles|m|i
+Elevacions frontals amb disc|d|i
+Elevacions frontals a politja|p|i
+Elevacions posteriors amb manuelles|m|i
+Contractora inversa (deltoide posterior)|q|i
+Creuament invers a politja|p|i
+Face pull|p|i|trapezi
+Rem vertical amb barra|b|c|trapezi
+Rem vertical a politja|p|c|trapezi`,
+trapezi:`Encongiments amb barra|b|i
+Encongiments amb manuelles|m|i
+Encongiments a màquina|q|i
+Encongiments al multipower|s|i
+Passeig del granger|m|c|avantbras`,
+biceps:`Curl amb barra|b|i
+Curl amb barra Z|b|i
+Curl amb manuelles|m|i
+Curl alternat amb manuelles|m|i
+Curl martell|m|i|avantbras
+Curl inclinat amb manuelles|m|i
+Curl concentrat|m|i
+Curl Scott amb barra Z|b|i
+Curl Scott a màquina|q|i
+Curl a politja baixa|p|i
+Curl Bayesian a politja|p|i
+Curl martell a politja amb corda|p|i|avantbras
+Curl aranya (spider)|m|i
+Curl a màquina|q|i
+Curl invertit amb barra|b|i|avantbras`,
+triceps:`Extensió de tríceps a politja amb corda|p|i
+Extensió de tríceps a politja amb barra|p|i
+Extensió per sobre el cap a politja|p|i
+Extensió unilateral a politja|p|i
+Press francès amb barra Z|b|i
+Press francès amb manuelles|m|i
+Extensió per sobre el cap amb manuella|m|i
+Patada de tríceps|m|i
+Press banca amb agafada estreta|b|c|pit
+Press JM|b|c
+Fons en banc|c|c
+Fons en paral·leles (tríceps)|c|c|pit
+Extensió de tríceps a màquina|q|i
+Flexions diamant|c|c|pit`,
+avantbras:`Curl de canell amb barra|b|i
+Curl de canell invers|m|i
+Enrotllador de canell|a|i
+Penjar-se de la barra|c|i`,
+quadriceps:`Esquat amb barra|b|c|glutis,adductors
+Esquat frontal|b|c|glutis
+Esquat Zercher|b|c|glutis
+Esquat al multipower|s|c|glutis
+Esquat hack a màquina|q|c|glutis
+Esquat pèndol|q|c|glutis
+Esquat amb cinturó (belt squat)|q|c|glutis
+Esquat goblet|m|c|glutis
+Esquat búlgar amb manuelles|m|c|glutis
+Esquat búlgar al multipower|s|c|glutis
+Premsa de cames 45°|q|c|glutis
+Premsa de cames horitzontal|q|c|glutis
+Premsa de cames unilateral|q|c|glutis
+Extensió de quàdriceps|q|i
+Extensió de quàdriceps unilateral|q|i
+Gambades amb manuelles|m|c|glutis
+Gambades caminant|m|c|glutis
+Gambades amb barra|b|c|glutis
+Gambades enrere|m|c|glutis
+Pujades al calaix|m|c|glutis
+Sissy squat|c|i
+Gambades amb sac (sandbag)|a|c|glutis
+Wall balls|a|c|espatlles`,
+isquios:`Pes mort romanès amb barra|b|c|glutis,lumbar
+Pes mort romanès amb manuelles|m|c|glutis
+Pes mort romanès unilateral|m|c|glutis
+Pes mort amb cames rígides|b|c|glutis,lumbar
+Bon dia (good morning)|b|c|glutis,lumbar
+Curl femoral estirat|q|i
+Curl femoral assegut|q|i
+Curl femoral dempeus|q|i
+Curl nòrdic|c|i
+Curl femoral amb fitball|a|i
+Glute-ham raise|q|i
+Swing amb kettlebell|k|c|glutis`,
+glutis:`Hip thrust amb barra|b|c|isquios
+Hip thrust a màquina|q|c|isquios
+Hip thrust al multipower|s|c|isquios
+Pont de glutis|c|i
+Patada de glutis a politja|p|i
+Patada de glutis a màquina|q|i
+Abducció de maluc a màquina|q|i
+Abducció de maluc a politja|p|i
+Pes mort sumo|b|c|isquios,quadriceps,adductors
+Pes mort amb barra hexagonal|b|c|quadriceps,isquios
+Hiperextensions per a glutis|c|c|isquios
+Pull-through a politja|p|c|isquios`,
+adductors:`Adducció de maluc a màquina|q|i
+Adducció a politja|p|i
+Planxa Copenhagen|c|i`,
+bessons:`Elevació de talons dempeus a màquina|q|i
+Elevació de talons asseguda|q|i
+Elevació de talons a la premsa|q|i
+Elevació de talons al multipower|s|i
+Elevació de talons unilateral amb manuella|m|i
+Elevació de talons tipus ase|q|i
+Elevació de tibials|a|i`,
+abdominals:`Planxa|c|i
+Planxa lateral|c|i
+Encorbament abdominal (crunch)|c|i
+Crunch a politja|p|i
+Crunch a màquina|q|i
+Elevació de cames penjat|c|i
+Elevació de genolls a paral·leles|c|i
+Roda abdominal|a|i
+Pallof press|p|i
+Gir rus (russian twist)|d|i
+Llenyataire a politja|p|i
+Dead bug|c|i`,
+lumbar:`Hiperextensions lumbars|c|i
+Extensió lumbar a màquina|q|i
+Bird dog|c|i`,
+cos:`Arrancada amb manuella|m|c
+Cargolada potent (power clean)|b|c
+Thruster amb barra|b|c
+Turkish get-up|k|c
+SkiErg|q|c
+Empènyer el trineu (sled push)|a|c
+Estirar el trineu (sled pull)|a|c
+Burpees amb salt horitzontal|c|c
+Cordes de batuda (battle ropes)|a|c`};
+const slug=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const EX={},EXL=[];
+for(const m in RAW)for(const line of RAW[m].trim().split('\n')){const [n,e,t,sec]=line.split('|');const o={id:slug(n),n,m,e,t,sec:sec?sec.split(','):[]};EX[o.id]=o;EXL.push(o)}
+const ID=n=>{const id=slug(n);if(!EX[id])console.warn('Missing',n);return id};
+
+const DWM=['dilluns','dimarts','dimecres','dijous','divendres','dissabte','diumenge'];
+const wdOf=s=>(pd(s).getDay()+6)%7;
+const LEVELS={beg:'Principiant (< 1 any)',int:'Intermedi (1–3 anys)',adv:'Avançat (> 3 anys)'};
+const SMALL=['biceps','triceps','bessons','abdominals'];
+const BIG=new Set(['Esquat amb barra','Press banca amb barra','Pes mort convencional','Press militar amb barra','Esquat frontal','Pes mort amb barra hexagonal'].map(slug));
+
+/* ---------- State ---------- */
+const KEY='gymlog.v1';
+const DEFPROF={sex:'h',age:'',height:192,weight:100,level:'int',goal:'aes',wd:[0,1,2,3,4],minutes:75,weak:['espatlles','esquena','pit'],strong:['biceps','triceps']};
+let S;
+function blank(){return{profile:null,program:null,routines:[],workouts:[],cardio:[],active:null,custom:[],baseline:{}}}
+function migrate(){const p=S.profile;if(p){if(!p.wd)p.wd=Array.from({length:clamp(+p.days||4,2,6)},(_,i)=>i);p.weak=p.weak||[];p.strong=p.strong||[]}
+ const fix=P=>{if(!P)return;P.id=P.id||uid();P.days.forEach((d,i)=>{if(d.wd==null)d.wd=(p&&p.wd[i]!=null)?p.wd[i]:i});P.cardio=P.cardio||[]};
+ fix(S.program);(S.routines||[]).forEach(fix)}
+function load(){let d=null;try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+ S=Object.assign(blank(),d||{});S.baseline=S.baseline||{};S.custom.forEach(o=>{if(!EX[o.id]){EX[o.id]=o;EXL.push(o)}});migrate()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+/* ---------- Goals: each one has its own volume profile, rep scheme, exercise selection and cardio plan ---------- */
+const GOALS={
+aes:{n:'Atlètic estètic + esport',d:"Físic en V: esquena ampla, espatlles arrodonides, pit i braços desenvolupats, cames fortes però sense prioritzar-ne la mida, i capacitat per córrer, nedar o fer esport.",vm:1,
+ mm:{espatlles:1.3,esquena:1.25,pit:1,biceps:1,triceps:1,quadriceps:.7,isquios:.7,glutis:.5,bessons:.6,abdominals:.7},
+ sc:{main:[5,8,180],c:[6,10,150],i:[10,15,75]},
+ cardio:[[2,'swim','Natació o bici en zona 2, 30–40 min. Si és el mateix dia, després de la força.'],[4,'run','Carrera suau en zona 2, 30–45 min, separada 3 h o més de la força.'],[5,'other','Opcional: esport, sortida llarga o simulació Hyrox.']],
+ tpl:{2:[['Cos sencer A',"Esquat amb barra;Tracció vertical prona;Press inclinat amb manuelles;Pes mort romanès amb barra;Elevacions laterals a politja;Rem assegut a politja;Curl inclinat amb manuelles;Extensió per sobre el cap a politja"],['Cos sencer B',"Pes mort amb barra hexagonal;Dominades;Press militar assegut amb manuelles;Esquat búlgar amb manuelles;Elevacions laterals amb manuelles;Face pull;Curl martell;Extensió de tríceps a politja amb corda"]],
+  3:[['Cos sencer A',"Esquat amb barra;Tracció vertical prona;Press inclinat amb manuelles;Pes mort romanès amb barra;Elevacions laterals a politja;Rem assegut a politja;Curl inclinat amb manuelles;Extensió per sobre el cap a politja"],['Cos sencer B',"Pes mort amb barra hexagonal;Dominades;Press militar assegut amb manuelles;Esquat búlgar amb manuelles;Elevacions laterals amb manuelles;Face pull;Curl martell;Extensió de tríceps a politja amb corda"],['Cos sencer C',"Hip thrust amb barra;Rem amb barra;Press banca inclinat amb barra;Premsa de cames 45°;Elevacions laterals a màquina;Contractora inversa (deltoide posterior);Curl Bayesian a politja;Elevació de talons dempeus a màquina"]],
+  4:[['Tors A · amplada i espatlles',"Tracció vertical prona;Press inclinat amb manuelles;Elevacions laterals a politja;Rem assegut a politja;Press militar assegut amb manuelles;Contractora inversa (deltoide posterior);Curl inclinat amb manuelles;Extensió per sobre el cap a politja"],['Cames A · atlètic',"Esquat amb barra;Pes mort romanès amb barra;Esquat búlgar amb manuelles;Curl femoral assegut;Elevació de talons dempeus a màquina;Elevació de tibials;Elevació de cames penjat"],['Tors B · esquena i braços',"Dominades;Rem en T amb suport de pit;Press militar amb barra;Elevacions laterals amb manuelles;Face pull;Curl martell;Extensió de tríceps a politja amb corda"],['Cames B · cadena posterior',"Pes mort amb barra hexagonal;Premsa de cames 45°;Hip thrust amb barra;Curl nòrdic;Extensió de quàdriceps;Elevació de talons asseguda;Pallof press"]],
+  5:[['Tors A · amplada i espatlles',"Tracció vertical prona;Press inclinat amb manuelles;Elevacions laterals a politja;Rem assegut a politja;Press militar assegut amb manuelles;Contractora inversa (deltoide posterior);Curl inclinat amb manuelles;Extensió per sobre el cap a politja"],['Cames A · atlètic',"Esquat amb barra;Pes mort romanès amb barra;Esquat búlgar amb manuelles;Curl femoral assegut;Elevació de talons dempeus a màquina;Elevació de tibials;Elevació de cames penjat"],['Esquena i deltoides (V)',"Dominades;Rem amb barra;Tracció vertical unilateral;Rem en T amb suport de pit;Elevacions laterals amb manuelles;Face pull;Curl martell;Encongiments amb manuelles"],['Cames B · cadena posterior',"Pes mort amb barra hexagonal;Premsa de cames 45°;Hip thrust amb barra;Curl nòrdic;Extensió de quàdriceps;Elevació de talons asseguda;Pallof press"],['Espatlles, pit i braços',"Press militar amb barra;Press banca inclinat amb barra;Elevacions laterals a màquina;Creuament de politges baix;Contractora inversa (deltoide posterior);Curl Bayesian a politja;Extensió de tríceps a politja amb corda"]],
+  6:[['Tors A · amplada i espatlles',"Tracció vertical prona;Press inclinat amb manuelles;Elevacions laterals a politja;Rem assegut a politja;Press militar assegut amb manuelles;Contractora inversa (deltoide posterior);Curl inclinat amb manuelles;Extensió per sobre el cap a politja"],['Cames A · atlètic',"Esquat amb barra;Pes mort romanès amb barra;Esquat búlgar amb manuelles;Curl femoral assegut;Elevació de talons dempeus a màquina;Elevació de tibials;Elevació de cames penjat"],['Esquena i deltoides (V)',"Dominades;Rem amb barra;Tracció vertical unilateral;Rem en T amb suport de pit;Elevacions laterals amb manuelles;Face pull;Curl martell;Encongiments amb manuelles"],['Cames B · cadena posterior',"Pes mort amb barra hexagonal;Premsa de cames 45°;Hip thrust amb barra;Curl nòrdic;Extensió de quàdriceps;Elevació de talons asseguda;Pallof press"],['Espatlles, pit i braços',"Press militar amb barra;Press banca inclinat amb barra;Elevacions laterals a màquina;Creuament de politges baix;Contractora inversa (deltoide posterior);Curl Bayesian a politja;Extensió de tríceps a politja amb corda"],['Braços i deltoides',"Elevacions laterals a politja;Contractora inversa (deltoide posterior);Curl inclinat amb manuelles;Press francès amb barra Z;Curl martell a politja amb corda;Extensió unilateral a politja"]]}},
+hyp:{n:'Hipertròfia (culturisme)',d:'Màxima massa muscular, equilibrada a tot el cos, amb més exercicis monoarticulars i més volum.',vm:1.05,mm:{},
+ sc:{main:[6,10,150],c:[8,12,120],i:[12,20,75]},
+ cardio:[[2,'bike','Cardio suau 20–30 min (bici o caminar inclinat).'],[5,'walk','Caminada llarga o activitat suau.']],
+ tpl:{2:[['Cos sencer A',"Esquat amb barra;Press banca amb barra;Rem amb barra;Pes mort romanès amb barra;Elevacions laterals amb manuelles;Curl amb manuelles;Extensió de tríceps a politja amb corda;Elevació de talons dempeus a màquina"],['Cos sencer B',"Premsa de cames 45°;Press inclinat amb manuelles;Tracció vertical prona;Hip thrust amb barra;Press militar assegut amb manuelles;Curl femoral assegut;Curl martell;Crunch a politja"]],
+  3:[['Cos sencer A',"Esquat amb barra;Press banca amb barra;Rem amb barra;Pes mort romanès amb barra;Elevacions laterals amb manuelles;Curl amb manuelles;Extensió de tríceps a politja amb corda;Elevació de talons dempeus a màquina"],['Cos sencer B',"Premsa de cames 45°;Press inclinat amb manuelles;Tracció vertical prona;Hip thrust amb barra;Press militar assegut amb manuelles;Curl femoral assegut;Curl martell;Crunch a politja"],['Cos sencer C',"Esquat búlgar amb manuelles;Press de pit a màquina;Rem assegut a politja;Curl femoral estirat;Elevacions laterals a politja;Face pull;Extensió per sobre el cap a politja;Elevació de cames penjat"]],
+  4:[['Tren superior A',"Press banca amb barra;Rem amb barra;Press militar assegut amb manuelles;Tracció vertical prona;Elevacions laterals amb manuelles;Curl amb barra Z;Extensió de tríceps a politja amb corda"],['Tren inferior A',"Esquat amb barra;Pes mort romanès amb barra;Premsa de cames 45°;Curl femoral assegut;Extensió de quàdriceps;Elevació de talons dempeus a màquina;Crunch a politja"],['Tren superior B',"Press inclinat amb manuelles;Rem amb manuella a una mà;Tracció vertical supina;Contractora (pec deck);Elevacions laterals a politja;Curl inclinat amb manuelles;Extensió per sobre el cap a politja;Face pull"],['Tren inferior B',"Esquat hack a màquina;Hip thrust amb barra;Esquat búlgar amb manuelles;Curl femoral estirat;Extensió de quàdriceps;Elevació de talons asseguda;Elevació de cames penjat"]],
+  5:[['Empènyer',"Press banca amb barra;Press militar amb barra;Press inclinat amb manuelles;Elevacions laterals amb manuelles;Creuament de politges alt;Extensió de tríceps a politja amb corda;Extensió per sobre el cap a politja"],['Estirar',"Dominades;Rem amb barra;Rem assegut a politja;Face pull;Elevacions posteriors amb manuelles;Curl amb barra Z;Curl martell"],['Cames',"Esquat amb barra;Pes mort romanès amb barra;Premsa de cames 45°;Curl femoral assegut;Extensió de quàdriceps;Elevació de talons dempeus a màquina;Crunch a politja"],['Tren superior',"Press inclinat amb manuelles;Rem amb manuella a una mà;Tracció vertical supina;Contractora (pec deck);Elevacions laterals a politja;Curl inclinat amb manuelles;Extensió per sobre el cap a politja"],['Tren inferior',"Esquat hack a màquina;Hip thrust amb barra;Esquat búlgar amb manuelles;Curl femoral estirat;Extensió de quàdriceps;Elevació de talons asseguda;Elevació de cames penjat"]],
+  6:[['Empènyer A',"Press banca amb barra;Press militar amb barra;Press inclinat amb manuelles;Elevacions laterals amb manuelles;Creuament de politges alt;Extensió de tríceps a politja amb corda;Extensió per sobre el cap a politja"],['Estirar A',"Dominades;Rem amb barra;Rem assegut a politja;Face pull;Elevacions posteriors amb manuelles;Curl amb barra Z;Curl martell"],['Cames A',"Esquat amb barra;Pes mort romanès amb barra;Premsa de cames 45°;Curl femoral assegut;Extensió de quàdriceps;Elevació de talons dempeus a màquina;Crunch a politja"],['Empènyer B',"Press banca inclinat amb barra;Press d'espatlles a màquina;Fons en paral·leles (pit);Elevacions laterals a politja;Contractora (pec deck);Press francès amb barra Z"],['Estirar B',"Tracció vertical prona;Rem en T amb suport de pit;Rem amb manuella a una mà;Contractora inversa (deltoide posterior);Curl inclinat amb manuelles;Curl Bayesian a politja;Encongiments amb manuelles"],['Cames B',"Esquat hack a màquina;Hip thrust amb barra;Esquat búlgar amb manuelles;Curl femoral estirat;Extensió de quàdriceps;Elevació de talons asseguda;Elevació de cames penjat"]]}},
+str:{n:'Força màxima',d:"Millorar la força màxima (1RM) en esquat, press banca, pes mort i press militar: càrregues altes, menys volum i descansos llargs.",vm:.65,
+ mm:{quadriceps:1,isquios:.8,pit:1,esquena:.9,espatlles:.7,biceps:.5,triceps:.8,glutis:.6,bessons:.4,abdominals:.6},
+ sc:{main:[3,5,240],c:[5,8,180],i:[8,12,90]},
+ cardio:[[2,'bike','Cardio suau 20–30 min, sense fatigar les cames.'],[5,'walk','Activitat suau.']],
+ tpl:{2:[['Esquat i press banca',"Esquat amb barra;Press banca amb barra;Rem Pendlay;Curl femoral assegut;Planxa"],['Pes mort i press militar',"Pes mort convencional;Press militar amb barra;Dominades amb llast;Esquat búlgar amb manuelles;Elevació de cames penjat"]],
+  3:[['Esquat pesant',"Esquat amb barra;Press banca amb barra;Rem Pendlay;Curl femoral assegut;Planxa"],['Pes mort pesant',"Pes mort convencional;Press militar amb barra;Dominades amb llast;Esquat búlgar amb manuelles;Elevació de cames penjat"],['Press banca pesant',"Press banca amb barra;Esquat frontal;Rem amb barra;Press banca amb agafada estreta;Face pull"]],
+  4:[['Esquat pesant',"Esquat amb barra;Press banca amb barra;Rem Pendlay;Curl femoral assegut;Planxa"],['Pes mort i press militar',"Pes mort convencional;Press militar amb barra;Dominades amb llast;Esquat búlgar amb manuelles;Elevació de cames penjat"],['Press banca pesant',"Press banca amb barra;Esquat frontal;Rem amb barra;Press banca amb agafada estreta;Face pull"],['Volum de força',"Pes mort romanès amb barra;Press militar amb barra;Press inclinat amb manuelles;Tracció vertical prona;Curl amb barra;Pallof press"]],
+  5:[['Esquat pesant',"Esquat amb barra;Press banca amb barra;Rem Pendlay;Curl femoral assegut;Planxa"],['Pes mort i press militar',"Pes mort convencional;Press militar amb barra;Dominades amb llast;Esquat búlgar amb manuelles;Elevació de cames penjat"],['Press banca pesant',"Press banca amb barra;Esquat frontal;Rem amb barra;Press banca amb agafada estreta;Face pull"],['Volum de força',"Pes mort romanès amb barra;Press militar amb barra;Press inclinat amb manuelles;Tracció vertical prona;Curl amb barra;Pallof press"],['Potència i accessoris',"Push press;Hip thrust amb barra;Rem en T amb suport de pit;Extensió de tríceps a politja amb corda;Curl martell"]],
+  6:[['Esquat pesant',"Esquat amb barra;Press banca amb barra;Rem Pendlay;Curl femoral assegut;Planxa"],['Pes mort i press militar',"Pes mort convencional;Press militar amb barra;Dominades amb llast;Esquat búlgar amb manuelles;Elevació de cames penjat"],['Press banca pesant',"Press banca amb barra;Esquat frontal;Rem amb barra;Press banca amb agafada estreta;Face pull"],['Volum de força',"Pes mort romanès amb barra;Press militar amb barra;Press inclinat amb manuelles;Tracció vertical prona;Curl amb barra;Pallof press"],['Potència i accessoris',"Push press;Hip thrust amb barra;Rem en T amb suport de pit;Extensió de tríceps a politja amb corda;Curl martell"],['Tècnica (lleuger)',"Esquat amb barra;Press banca amb barra;Pes mort romanès amb barra"]]}},
+recomp:{n:'Recomposició / pèrdua de greix',d:"Conservar o guanyar múscul mentre perds greix: volum moderat, sessions curtes i més activitat aeròbica.",vm:.85,mm:{},
+ sc:{main:[6,8,150],c:[8,12,105],i:[12,15,60]},
+ cardio:[[1,'walk','Cardio moderat 30–40 min o caminar 8.000–10.000 passos.'],[3,'bike','Cardio moderat 30–40 min.'],[5,'run','Sessió aeròbica llarga i suau.']],
+ tpl:null},
+hyb:{n:'Rendiment híbrid (Hyrox)',d:"Força, potència i resistència muscular per a curses híbrides: moviments funcionals, unilaterals, trineu i transports.",vm:.7,
+ mm:{quadriceps:1,isquios:1,glutis:.8,esquena:.9,pit:.7,espatlles:.7,biceps:.5,triceps:.5,bessons:.8,abdominals:1},
+ sc:{main:[4,6,180],c:[6,10,120],i:[10,15,60]},
+ cardio:[[1,'run','Intervals: 6 × 1 km a ritme de cursa, 90 s de recuperació.'],[3,'run','Carrera en zona 2, 40–60 min.'],[5,'hyrox','Simulació Hyrox o carrera combinada (compromised running).']],
+ tpl:{2:[['Força cames i empènyer',"Esquat amb barra;Empènyer el trineu (sled push);Press militar amb barra;Gambades caminant;Wall balls;Elevació de talons dempeus a màquina"],['Estirar i transports',"Pes mort amb barra hexagonal;Estirar el trineu (sled pull);Dominades;Rem assegut a politja;Passeig del granger;Planxa"]],
+  3:[['Força cames i empènyer',"Esquat amb barra;Empènyer el trineu (sled push);Press militar amb barra;Gambades caminant;Wall balls;Elevació de talons dempeus a màquina"],['Estirar i transports',"Pes mort amb barra hexagonal;Estirar el trineu (sled pull);Dominades;Rem assegut a politja;Passeig del granger;Planxa"],['Potència',"Cargolada potent (power clean);Thruster amb barra;Burpees amb salt horitzontal;Press banca amb manuelles;Swing amb kettlebell;Pallof press"]],
+  4:[['Força cames i empènyer',"Esquat amb barra;Empènyer el trineu (sled push);Press militar amb barra;Gambades caminant;Wall balls;Elevació de talons dempeus a màquina"],['Estirar i transports',"Pes mort amb barra hexagonal;Estirar el trineu (sled pull);Dominades;Rem assegut a politja;Passeig del granger;Planxa"],['Potència',"Cargolada potent (power clean);Thruster amb barra;Burpees amb salt horitzontal;Press banca amb manuelles;Swing amb kettlebell;Pallof press"],['Unilateral i core',"Esquat búlgar amb manuelles;Pes mort romanès unilateral;Pujades al calaix;Rem amb manuella a una mà;Gambades amb sac (sandbag);Roda abdominal"]],
+  5:[['Força cames i empènyer',"Esquat amb barra;Empènyer el trineu (sled push);Press militar amb barra;Gambades caminant;Wall balls;Elevació de talons dempeus a màquina"],['Estirar i transports',"Pes mort amb barra hexagonal;Estirar el trineu (sled pull);Dominades;Rem assegut a politja;Passeig del granger;Planxa"],['Potència',"Cargolada potent (power clean);Thruster amb barra;Burpees amb salt horitzontal;Press banca amb manuelles;Swing amb kettlebell;Pallof press"],['Unilateral i core',"Esquat búlgar amb manuelles;Pes mort romanès unilateral;Pujades al calaix;Rem amb manuella a una mà;Gambades amb sac (sandbag);Roda abdominal"],['Tors i resistència',"Press inclinat amb manuelles;Tracció vertical prona;SkiErg;Press d'espatlles a màquina;Curl martell;Extensió de tríceps a politja amb corda"]],
+  6:[['Força cames i empènyer',"Esquat amb barra;Empènyer el trineu (sled push);Press militar amb barra;Gambades caminant;Wall balls;Elevació de talons dempeus a màquina"],['Estirar i transports',"Pes mort amb barra hexagonal;Estirar el trineu (sled pull);Dominades;Rem assegut a politja;Passeig del granger;Planxa"],['Potència',"Cargolada potent (power clean);Thruster amb barra;Burpees amb salt horitzontal;Press banca amb manuelles;Swing amb kettlebell;Pallof press"],['Unilateral i core',"Esquat búlgar amb manuelles;Pes mort romanès unilateral;Pujades al calaix;Rem amb manuella a una mà;Gambades amb sac (sandbag);Roda abdominal"],['Tors i resistència',"Press inclinat amb manuelles;Tracció vertical prona;SkiErg;Press d'espatlles a màquina;Curl martell;Extensió de tríceps a politja amb corda"],['Potència (2)',"Cargolada potent (power clean);Thruster amb barra;Burpees amb salt horitzontal;Swing amb kettlebell"]]}}};
+GOALS.recomp.tpl=GOALS.hyp.tpl;
+const WADDL={espatlles:['Elevacions laterals a politja','Press militar assegut amb manuelles','Face pull','Elevacions laterals amb manuelles'],esquena:['Tracció vertical prona','Rem assegut a politja','Rem amb manuella a una mà','Pullover a politja alta'],pit:['Press inclinat amb manuelles','Press de pit a màquina','Creuament de politges baix'],biceps:['Curl inclinat amb manuelles','Curl Bayesian a politja','Curl martell'],triceps:['Extensió per sobre el cap a politja','Extensió de tríceps a politja amb corda'],quadriceps:['Premsa de cames 45°','Extensió de quàdriceps','Esquat búlgar amb manuelles'],isquios:['Pes mort romanès amb barra','Curl femoral assegut','Curl femoral estirat'],glutis:['Hip thrust amb barra','Abducció de maluc a màquina'],bessons:['Elevació de talons dempeus a màquina','Elevació de talons asseguda'],abdominals:['Elevació de cames penjat','Crunch a politja','Pallof press']};
+const WADD={espatlles:'Elevacions laterals a politja',esquena:'Pullover a politja alta',pit:'Creuament de politges baix',biceps:'Curl Bayesian a politja',triceps:'Extensió per sobre el cap a politja',quadriceps:'Extensió de quàdriceps',isquios:'Curl femoral assegut',glutis:'Abducció de maluc a màquina',bessons:'Elevació de talons asseguda',abdominals:'Crunch a politja'};
+for(const g in GOALS)for(const k in GOALS[g].tpl)GOALS[g].tpl[k].forEach(d=>d[1].split(';').forEach(n=>{if(!EX[slug(n)])console.warn('Missing exercise',n)}));
+Object.values(WADD).concat(...Object.values(WADDL)).forEach(n=>{if(!EX[slug(n)])console.warn('Missing exercise',n)});
+
+const baseVol=p=>({beg:10,int:14,adv:18}[p.level]||14);
+function tgtFor(m,p,goal){const G=GOALS[goal]||GOALS.aes;const b=baseVol(p)*G.vm*(SMALL.includes(m)?.6:1);let t=b*(G.mm[m]??1);if((p.weak||[]).includes(m))t*=1.2;if((p.strong||[]).includes(m))t=Math.max(t,b);return clamp(Math.round(t),4,22)}
+const estMin=d=>d.items.reduce((a,i)=>a+i.sets*(i.rest+40),0)/60+(d.items.length?6:0);
+function schemeFor(goal,e,main){const G=GOALS[goal]||GOALS.aes;if(e.m==='cos')return[8,15,90];return main?G.sc.main:e.t==='c'?G.sc.c:G.sc.i}
+function trimDay(d,minutes,weak){let g=0;while(estMin(d)>minutes&&g++<120){const c=d.items.filter(i=>i.sets>2).sort((x,y)=>cutScore(x,weak)-cutScore(y,weak))[0];if(!c)break;c.sets--}}
+function cutScore(it,weak){const e=EX[it.ex]||{};return(weak.includes(e.m)?3+(e.t==='i'?1:0):(e.t==='c'?2:0))-it.sets*.2}
+const BIGM=['pit','esquena','quadriceps','isquios','glutis'];
+const wOf=e=>BIGM.includes(e.m)?(e.t==='c'?1.5:1):(e.t==='c'?1:1.25);
+function capSession(d){const by={};d.items.forEach(i=>{const m=EX[i.ex]?.m;if(MAJOR.includes(m))(by[m]=by[m]||[]).push(i)});for(const m in by){let g=0;while(by[m].reduce((a,i)=>a+i.sets,0)>10&&g++<30){const c=by[m].filter(i=>i.sets>2).sort((a,b)=>d.items.indexOf(b)-d.items.indexOf(a))[0];if(!c)break;c.sets--}}}
+function genProgram(p){const goal=p.goal,G=GOALS[goal];const wd=[...p.wd].sort((a,b)=>a-b).slice(0,6);const n=clamp(wd.length,2,6);const weak=p.weak||[];
+ const days=G.tpl[n].map(([name,list],k)=>({name,wd:wd[k],items:list.split(';').map(x=>({ex:slug(x)})).filter(i=>EX[i.ex])}));
+ weak.forEach(m=>{const id=slug(WADD[m]||'');if(!EX[id])return;const c=days.reduce((a,d)=>a+d.items.filter(i=>EX[i.ex].m===m).length,0);if(c<3){const d=days.filter(d=>!d.items.some(i=>i.ex===id)&&d.items.some(i=>EX[i.ex].m===m||!LOWER.includes(EX[i.ex].m))).sort((a,b)=>a.items.length-b.items.length)[0];if(d)d.items.push({ex:id})}});
+ const cnt={};days.forEach(d=>d.items.forEach(it=>{const e=EX[it.ex];const c=cnt[e.m]||(cnt[e.m]={w:0});c.w+=wOf(e)}));
+ days.forEach(d=>{
+  if(weak.length&&d.items.length>2){const [f,...r]=d.items;r.sort((a,b)=>(weak.includes(EX[a.ex].m)?0:1)-(weak.includes(EX[b.ex].m)?0:1));d.items=[f,...r]}
+  d.items.forEach((it,i)=>{const e=EX[it.ex];const main=(i===0&&e.t==='c')||(goal==='str'&&BIG.has(it.ex));
+   it.sets=(!MAJOR.includes(e.m))?3:clamp(Math.round(tgtFor(e.m,p,goal)*wOf(e)/cnt[e.m].w)+(main?1:0),2,main?5:4);
+   [it.rmin,it.rmax,it.rest]=schemeFor(goal,e,main)});
+  capSession(d);trimDay(d,p.minutes,weak)});
+ return{id:uid(),name:G.n+' · '+n+' dies',goal,level:p.level,meso:{beg:6,int:5,adv:4}[p.level]||5,start:monday(today()),custom:false,days,cardio:G.cardio.map(c=>c.slice())}}
+function mesoInfo(date){const P=S.program;if(!P)return null;date=date||today();const wk=Math.floor(Math.max(0,diffD(P.start,date))/7);const w=wk%P.meso,L=P.meso-1,deload=w===L;
+ let rir=deload?4:Math.round(3-(L>1?2*w/(L-1):0));if(P.level==='beg'&&!deload)rir=Math.max(2,rir);return{w,num:Math.floor(wk/P.meso)+1,deload,rir,meso:P.meso}}
+function planMuscles(P){P=P||S.program;const r={};P&&P.days.forEach(d=>d.items.forEach(it=>{const e=EX[it.ex];if(!e)return;r[e.m]=(r[e.m]||0)+it.sets;e.sec.forEach(m=>r[m]=(r[m]||0)+it.sets*.5)}));return r}
+function planSets(){return S.program?S.program.days.reduce((s,d)=>s+d.items.reduce((a,i)=>a+i.sets,0),0):0}
+function plannedIdx(date){const P=S.program;if(!P||date<P.start)return-1;return P.days.findIndex(d=>d.wd===wdOf(date))}
+function doneOn(date){return S.workouts.filter(w=>w.date===date)}
+function nextPlanned(from){for(let i=1;i<=7;i++){const d=addD(from,i),k=plannedIdx(d);if(k>=0)return{date:d,k}}return null}
+
+/* ---------- Progression ---------- */
+const bw=()=>num(S.profile&&S.profile.weight);
+const e1=(kg,reps,rir)=>{if(!kg||!reps)return 0;return kg*(1+(reps+(rir===''||rir==null?0:+rir))/30)};
+const effKg=(e,kg)=>num(kg)+(e&&e.e==='c'?bw():0);
+function incFor(e){const low=LOWER.includes(e.m);if(e.e==='m')return 2;if(e.e==='k')return 4;if(e.e==='c')return 2.5;if(e.t==='c'&&low)return 5;return 2.5}
+function lastPerf(exId,excludeId){for(let i=S.workouts.length-1;i>=0;i--){const w=S.workouts[i];if(w.id===excludeId)continue;const x=w.exs.find(x=>x.ex===exId&&x.sets.some(s=>s.done));if(x)return{date:w.date,ts:w.end||w.start||pd(w.date).getTime(),sets:x.sets.filter(s=>s.done)}}return null}
+/* current working weight: the newest of the manual entry and the last logged session */
+function basis(exId){const lp=lastPerf(exId);const bl=(S.baseline||{})[exId];if(bl&&+bl.reps&&(!lp||bl.ts>lp.ts))return{sets:[{kg:bl.kg,reps:+bl.reps,rir:''}],src:'manual',date:ds(new Date(bl.ts))};return lp?{sets:lp.sets,src:'log',date:lp.date}:null}
+function curWeight(exId){const b=basis(exId);if(!b)return null;const top=Math.max(...b.sets.map(s=>num(s.kg)));return{kg:top,reps:Math.max(...b.sets.filter(s=>num(s.kg)===top).map(s=>+s.reps||0)),src:b.src,date:b.date}}
+function setBaseline(exId,kg,reps){if(reps===''||!(+reps>0))return;const c=curWeight(exId);if(c&&c.kg===num(kg)&&c.reps===+reps)return;S.baseline=S.baseline||{};S.baseline[exId]={kg:num(kg),reps:+reps,ts:Date.now()}}
+/* week-by-week overload plan (double progression) from a starting kg x reps */
+function projection(it,start){const P=S.program;const c=start||curWeight(it.ex);if(!P||!c)return null;const e=EX[it.ex],inc=incFor(e);let kg=c.kg,reps=c.reps;const mi0=mesoInfo(),rows=[];const n=Math.max(P.meso-mi0.w,4);
+ for(let k=0;k<n;k++){const date=addD(monday(today()),k*7),mi=mesoInfo(date);
+  if(mi.deload){rows.push({date,w:mi.w,num:mi.num,kg,reps:it.rmin,sets:Math.ceil(it.sets/2),rir:mi.rir,dl:1});continue}
+  if(reps>=it.rmax){kg=Math.round((kg+inc)*2)/2;reps=it.rmin}else if(reps<it.rmin-1){kg=Math.round(kg*.95*2)/2;reps=it.rmin}else reps=Math.min(it.rmax,reps+1);
+  rows.push({date,w:mi.w,num:mi.num,kg,reps,sets:it.sets,rir:mi.rir})}
+ return rows}
+function projTable(it,rows,e){if(!rows)return`<p class="muted" style="font-size:14px">Introdueix el pes que fas ara i les repeticions per veure el pla de progressió.</p>`;const c0=rows.find(r=>!r.dl),cl=[...rows].reverse().find(r=>!r.dl);const unit=e.e==='c'?'kg llast':'kg';
+ return`<table class="vt"><thead><tr><th>Setmana</th><th>${unit}</th><th>Reps</th><th>Sèries</th><th>RIR</th></tr></thead><tbody>${rows.map(r=>`<tr${r.dl?' style="color:var(--cy)"':''}><td>${fD(r.date)}${r.dl?' · desc.':''}</td><td>${n1(r.kg)}</td><td>${r.reps}</td><td>${r.sets}</td><td>${r.rir}</td></tr>`).join('')}</tbody></table>${c0&&cl?`<p class="muted" style="font-size:13px;margin:0 0 12px">Força estimada (e1RM): ${n1(e1(effKg(e,c0.kg),c0.reps,c0.rir))} → ${n1(e1(effKg(e,cl.kg),cl.reps,cl.rir))} kg. Doble progressió: +1 rep per setmana fins a ${it.rmax}; llavors +${n1(incFor(e))} kg i tornes a ${it.rmin}. Si un dia no arribes, l'app recalcula amb el que registris.</p>`:''}`}
+function suggest(it,mi){const e=EX[it.ex];const lp=basis(it.ex);const tr=mi?mi.rir:2;
+ if(!lp)return{kg:null,reps:it.rmin,txt:`Primera vegada: tria un pes amb què puguis fer ${it.rmax} reps deixant-ne ~${tr} en reserva.`};
+ const top=Math.max(...lp.sets.map(s=>num(s.kg)));const ts=lp.sets.filter(s=>num(s.kg)===top);const maxR=Math.max(...ts.map(s=>+s.reps||0));
+ if(mi&&mi.deload)return{kg:top,reps:it.rmin,dl:1,txt:`Descàrrega: mateix pes (${n1(top)} kg), meitat de sèries i RIR 4 o més.`};
+ const inc=incFor(e);
+ const all=ts.every(s=>(+s.reps||0)>=it.rmax&&(s.rir===''||s.rir==null||+s.rir>=tr-1));
+ const low=ts.some(s=>(+s.reps||0)<it.rmin-1);
+ if(all)return{kg:Math.round((top+inc)*2)/2,reps:it.rmin,txt:lp.src==='manual'?`Amb el pes que fas ara (${n1(top)} kg × ${maxR}) ja arribes al màxim del rang: puja ${n1(inc)} kg i torna a ${it.rmin} reps.`:`Has completat el rang (${it.rmax} reps) a totes les sèries: puja ${n1(inc)} kg.`};
+ if(low)return{kg:Math.round(top*.95*2)/2,reps:it.rmin,txt:`La darrera vegada no vas arribar al mínim de ${it.rmin} reps: baixa ~5 %.`};
+ return{kg:top,reps:clamp(maxR+1,it.rmin,it.rmax),txt:`Mateix pes (${n1(top)} kg) i intenta sumar 1 rep per sèrie fins a ${it.rmax}.`}}
+
+/* ---------- Routine audit: studies a routine and proposes fixes ---------- */
+function audit(P){const p=S.profile||DEFPROF,goal=P.goal||p.goal,G=GOALS[goal]||GOALS.aes,weak=p.weak||[],out=[],rows=[];
+ const D=P.days;if(!D.length)return{out:[['bad','La rutina no té cap dia.']],rows};
+ D.forEach((d,di)=>{if(!d.items.length)out.push(['bad',`${d.name} no té exercicis.`])});
+ const dir={},eff={},days={},ses={};
+ D.forEach((d,di)=>d.items.forEach(it=>{const e=EX[it.ex];if(!e)return;dir[e.m]=(dir[e.m]||0)+it.sets;eff[e.m]=(eff[e.m]||0)+it.sets;e.sec.forEach(m=>eff[m]=(eff[m]||0)+it.sets*.5);(days[e.m]=days[e.m]||new Set()).add(di);e.sec.forEach(m=>(days[m]=days[m]||new Set()).add(di));const k=di+'|'+e.m;ses[k]=(ses[k]||0)+it.sets}));
+ MAJOR.forEach(m=>{const t=tgtFor(m,p,goal),d=dir[m]||0;rows.push({m,d,e:eff[m]||0,t,f:days[m]?days[m].size:0});
+  if(d<t*.7)out.push(['mid',`${MUS[m]}: ${d} sèries directes per setmana, per sota de l'objectiu (~${t}) per a «${G.n}»${weak.includes(m)?', i és un punt feble':''}. El volum setmanal és el factor amb més relació dosi-resposta amb la hipertròfia.`,{t:'addvol',m,n:t-d},`Afegir ${t-d} sèries`]);
+  else if(d>t*1.45&&d>12)out.push(['mid',`${MUS[m]}: ${d} sèries directes, molt per sobre de l'objectiu (~${t}). Més sèries donen rendiments decreixents i més fatiga.`,{t:'cutvol',m,n:d-t},`Treure ${d-t} sèries`]);
+  if(d>=6&&days[m]&&days[m].size<2)out.push(['mid',`${MUS[m]} només es treballa 1 dia per setmana. Repartir el mateix volum en 2 dies dona més hipertròfia que fer-lo en 1.`,{t:'freq',m},'Repartir en 2 dies']);});
+ for(const k in ses)if(ses[k]>10){const [di,m]=k.split('|');if(MAJOR.includes(m))out.push(['mid',`${D[di].name}: ${ses[k]} sèries de ${MUS[m].toLowerCase()} en una sola sessió. Probablement les últimes aporten poc; és millor repartir-les.`,{t:'freq',m},'Repartir']);}
+ if(goal==='str'){const has=D.some(d=>d.items.some(i=>BIG.has(i.ex)));if(!has)out.push(['bad','Per a força màxima cal practicar els aixecaments que vols millorar (esquat, press banca, pes mort, press militar).',{t:'addex',id:slug('Esquat amb barra')},'Afegir esquat']);
+  const light=[];D.forEach(d=>d.items.forEach(i=>{if(BIG.has(i.ex)&&i.rmin>6)light.push(i)}));if(light.length)out.push(['mid','Els aixecaments principals estan en rangs de més de 6 reps. Per a la força, les càrregues altes donen més guany que les moderades o baixes.',{t:'reps'},'Passar-los a 3–5 reps'])}
+ else{const lo=[];D.forEach(d=>d.items.forEach(i=>{if(i.rmax>25)lo.push(i)}));if(lo.length)out.push(['info','Hi ha exercicis amb més de 25 reps. Si s\'acosten a la fallada fan créixer igual, però són més incòmodes i lents; 6–20 reps sol ser més pràctic.'])}
+ if(goal==='aes'){const lat=D.some(d=>d.items.some(i=>/elevacions-laterals/.test(i.ex)));if(!lat)out.push(['bad','Per a un físic en V calen elevacions laterals: el deltoide lateral és el que dona amplada a les espatlles i els presses el treballen poc.',{t:'addex',id:slug('Elevacions laterals a politja')},'Afegir elevacions laterals']);
+  const vp=D.some(d=>d.items.some(i=>/dominades|traccio-vertical/.test(i.ex)));if(!vp)out.push(['bad','Falta una tracció vertical (dominades o tracció a politja), clau per a l\'amplada del dorsal.',{t:'addex',id:slug('Tracció vertical prona')},'Afegir tracció vertical']);
+  const rear=D.some(d=>d.items.some(i=>/face-pull|posterior|contractora-inversa|creuament-invers/.test(i.ex)));if(!rear)out.push(['mid','Afegeix treball de deltoide posterior: completa l\'espatlla vista de costat i d\'esquena.',{t:'addex',id:slug('Face pull')},'Afegir face pull'])}
+ if(goal!=='str'&&!D.some(d=>d.items.some(i=>EX[i.ex]&&EX[i.ex].m==='isquios')))out.push(['mid','No hi ha cap exercici d\'isquiotibials. Són importants per córrer i per a l\'equilibri amb els quàdriceps.',{t:'addex',id:slug('Pes mort romanès amb barra')},'Afegir pes mort romanès']);
+ D.forEach((d,di)=>{if(d.items.length<3||!weak.length)return;const idx=d.items.map((it,k)=>weak.includes(EX[it.ex]?.m)?k:-1).filter(k=>k>=0);const late=idx.filter(k=>k>=Math.ceil(d.items.length*.6));const earlyNon=d.items.slice(1,Math.ceil(d.items.length*.6)).some(it=>!weak.includes(EX[it.ex]?.m)&&EX[it.ex]?.t==='i');
+  if(late.length&&earlyNon)out.push(['info',`${d.name}: els teus punts febles queden al final. La força progressa més en els exercicis que fas primer (la hipertròfia és similar), i arribaràs més fresc a les sèries que més t'importen.`,{t:'order',di},'Prioritzar-los'])});
+ const lowWd=D.map(d=>({wd:d.wd,low:d.items.filter(i=>LOWER.includes(EX[i.ex]?.m)&&EX[i.ex]?.t==='c').reduce((a,i)=>a+i.sets,0)}));
+ lowWd.forEach(a=>{const b=lowWd.find(x=>x.wd===a.wd+1);if(b&&a.low>=6&&b.low>=6)out.push(['mid',`Cames pesants dos dies seguits (${DWM[a.wd]} i ${DWM[b.wd]}). Deixa almenys un dia entre sessions intenses de cames, sobretot si també corres.`])});
+ D.forEach((d,di)=>{const m=estMin(d);if(m>p.minutes*1.15)out.push(['mid',`${d.name}: durada estimada ${n0(m)} min (tens ${p.minutes}). Cal retallar alguna sèrie.`,{t:'trim',di},'Ajustar al temps'])});
+ const wds=D.map(d=>d.wd);if(new Set(wds).size<wds.length)out.push(['bad','Hi ha dos entrenaments assignats al mateix dia de la setmana.']);
+ if(!out.length)out.push(['good','La rutina està ben equilibrada per al teu objectiu: volum, freqüència, ordre i durada dins del rang recomanat.']);
+ else{const ok=rows.filter(r=>r.d>=r.t*.7&&r.d<=r.t*1.45).length;out.unshift(['good',`${ok} de ${rows.length} grups musculars amb el volum setmanal dins del rang objectiu.`])}
+ return{out,rows}}
+function applyFix(P,f){const p=S.profile||DEFPROF,weak=p.weak||[];
+ const items=m=>P.days.flatMap((d,di)=>d.items.map((it,ii)=>({d,di,it})).filter(o=>EX[o.it.ex]&&EX[o.it.ex].m===m));
+ const lightDay=(pred)=>P.days.filter(pred||(()=>true)).sort((a,b)=>a.items.reduce((s,i)=>s+i.sets,0)-b.items.reduce((s,i)=>s+i.sets,0))[0];
+ if(f.t==='addvol'){let n=f.n;const L=items(f.m);let g=0;while(n>0&&L.some(o=>o.it.sets<4)&&g++<40){for(const o of L){if(n>0&&o.it.sets<4){o.it.sets++;n--}}}
+  const low=LOWER.includes(f.m)||f.m==='abdominals';const reg=d=>{if(!d.items.length)return 0;const l=d.items.filter(i=>LOWER.includes(EX[i.ex]?.m)).length/d.items.length;return low?l:1-l};
+  let g2=0;while(n>0&&g2++<6){const id=(WADDL[f.m]||[]).map(slug).find(x=>EX[x]&&!P.days.some(d=>d.items.some(i=>i.ex===x)))||(WADDL[f.m]||[]).map(slug).find(x=>EX[x]);if(!id)break;
+   const has=new Set(P.days.filter(d=>d.items.some(i=>EX[i.ex]?.m===f.m)).map(d=>d.wd));
+   const d=[...P.days].filter(d=>!d.items.some(i=>i.ex===id)).sort((a,b)=>(reg(b)-reg(a))||((has.has(a.wd)?1:0)-(has.has(b.wd)?1:0))||(a.items.reduce((s,i)=>s+i.sets,0)-b.items.reduce((s,i)=>s+i.sets,0)))[0];if(!d)break;
+   const it=defItem(id,P.goal);it.sets=clamp(Math.min(n,4),2,4);d.items.push(it);n-=it.sets}}
+ else if(f.t==='cutvol'){let n=f.n;const L=items(f.m).sort((a,b)=>b.it.sets-a.it.sets);let g=0;while(n>0&&L.some(o=>o.it.sets>2)&&g++<40)for(const o of L){if(n>0&&o.it.sets>2){o.it.sets--;n--}}}
+ else if(f.t==='freq'){const L=items(f.m).sort((a,b)=>b.it.sets-a.it.sets);const src=L[0];if(!src)return;const used=new Set(L.map(o=>o.di));const cand=P.days.map((d,di)=>({d,di})).filter(o=>!used.has(o.di)&&Math.abs(o.d.wd-src.d.wd)>=2);const tgt=(cand.length?cand:P.days.map((d,di)=>({d,di})).filter(o=>o.di!==src.di)).sort((a,b)=>a.d.items.length-b.d.items.length)[0];if(!tgt)return;const half=Math.max(2,Math.floor(src.it.sets/2));src.it.sets=Math.max(2,src.it.sets-half);tgt.d.items.push({...src.it,sets:half})}
+ else if(f.t==='addex'){const d=lightDay(d=>!d.items.some(i=>i.ex===f.id))||P.days[0];d.items.push(defItem(f.id,P.goal))}
+ else if(f.t==='reps'){P.days.forEach(d=>d.items.forEach(i=>{if(BIG.has(i.ex)){i.rmin=3;i.rmax=5;i.rest=Math.max(i.rest,210)}}))}
+ else if(f.t==='order'){const d=P.days[f.di];const [a,...r]=d.items;r.sort((x,y)=>(weak.includes(EX[x.ex]?.m)?0:1)-(weak.includes(EX[y.ex]?.m)?0:1));d.items=[a,...r]}
+ else if(f.t==='trim'){trimDay(P.days[f.di],p.minutes,weak)}}
+
+/* ---------- Analytics ---------- */
+function weekData(ws){const we=addD(ws,7);const W=S.workouts.filter(w=>w.date>=ws&&w.date<we),C=S.cardio.filter(c=>c.date>=ws&&c.date<we);
+ const mus={},vol=[0,0,0,0,0,0,0],best={};let sets=0,rs=0,rn=0;
+ W.forEach(w=>{const di=diffD(ws,w.date);w.exs.forEach(x=>{const e=EX[x.ex];x.sets.filter(s=>s.done).forEach(s=>{sets++;
+  if(e){mus[e.m]=(mus[e.m]||0)+1;e.sec.forEach(m=>mus[m]=(mus[m]||0)+.5)}
+  const kg=effKg(e,s.kg);vol[di]+=kg*(+s.reps||0);if(s.rir!==''&&s.rir!=null){rs+= +s.rir;rn++}
+  const r=e1(kg,+s.reps,s.rir);if(r>(best[x.ex]||0))best[x.ex]=r})})});
+ const cmin={};let cTot=0,load=0;C.forEach(c=>{cmin[c.type]=(cmin[c.type]||0)+num(c.min);cTot+=num(c.min);load+=num(c.min)*num(c.rpe)});
+ return{W,C,mus,vol,best,sets,rir:rn?rs/rn:null,cmin,cTot,load}}
+function analyze(ws){const D=weekData(ws),Pv=weekData(addD(ws,-7)),out=[],P=S.program,mi=mesoInfo(ws),p=S.profile||DEFPROF;
+ if(!D.W.length&&!D.C.length)return[['info','Encara no hi ha activitat registrada aquesta setmana.']];
+ if(P){const n=D.W.length,pl=P.days.length;const missed=P.days.filter(d=>{const dt=addD(ws,d.wd);return dt<today()&&dt>=P.start&&!doneOn(dt).length}).map(d=>DWM[d.wd]);
+  out.push(n>=pl?['good',`Has completat les ${n} sessions de força previstes.`]:[n>=pl-1?'mid':'bad',`Has fet ${n} de les ${pl} sessions de força previstes${missed.length?` (no consta: ${missed.join(', ')})`:''}.`])}
+ if(P&&D.W.length){const plan=planMuscles(),f=mi&&mi.deload?.5:1,low=[],high=[];
+  MAJOR.forEach(m=>{const t=(plan[m]||0)*f;if(!t)return;const d=D.mus[m]||0;if(d<t*.7)low.push(MUS[m]);else if(d>t*1.3)high.push(MUS[m])});
+  if(low.length)out.push(['mid',`Volum per sota del pla (< 70 %): ${low.join(', ')}. El nombre de sèries setmanals és el factor que més pesa en la hipertròfia.`]);
+  if(high.length)out.push(['mid',`Volum per sobre del pla (> 130 %): ${high.join(', ')}. Més sèries donen rendiments decreixents i més fatiga.`]);
+  if(!low.length&&!high.length)out.push(['good','Volum per grup muscular dins del rang planificat.']);
+  if(p.weak&&p.weak.length){const d=p.weak.reduce((a,m)=>a+(D.mus[m]||0),0),t=p.weak.reduce((a,m)=>a+(plan[m]||0)*f,0);if(t)out.push([d>=t*.9?'good':'mid',`Punts febles (${p.weak.map(m=>MUS[m].toLowerCase()).join(', ')}): ${n1(d)} de ${n1(t)} sèries efectives planificades.`])}}
+ const ch=[];for(const id in D.best)if(Pv.best[id])ch.push([id,(D.best[id]/Pv.best[id]-1)*100]);ch.sort((a,b)=>b[1]-a[1]);
+ const up=ch.filter(c=>c[1]>=1),dn=ch.filter(c=>c[1]<=-5);
+ if(up.length)out.push(['good',`Força estimada (e1RM) a l'alça en ${up.length} de ${ch.length} exercicis comparables. El que més: ${EX[up[0][0]].n} (+${n1(up[0][1])} %).`]);
+ if(dn.length)out.push(['bad',`Baixada de 5 % o més a ${dn.map(c=>EX[c[0]].n).join(', ')}. Revisa son, alimentació i fatiga acumulada.`]);
+ if(D.rir!=null&&mi){const d=D.rir-mi.rir;
+  if(d<-1)out.push(['mid',`RIR mitjà ${n1(D.rir)} (objectiu ${mi.rir}): t'estàs acostant a la fallada més del previst. Arribar-hi aporta poc guany extra i més fatiga.`]);
+  else if(d>1.5)out.push(['mid',`RIR mitjà ${n1(D.rir)} (objectiu ${mi.rir}): pots exigir-te una mica més; la hipertròfia millora com més a prop de la fallada.`]);
+  else out.push(['good',`Esforç ben calibrat: RIR mitjà ${n1(D.rir)} (objectiu ${mi.rir}).`])}
+ out.push(D.cTot>=150?['good',`${n0(D.cTot)} min de cardio: dins la recomanació de l'OMS (150–300 min setmanals d'activitat moderada).`]:['mid',`${n0(D.cTot)} min de cardio dels 150 que recomana l'OMS com a mínim.`]);
+ const run=(D.cmin.run||0)+(D.cmin.hyrox||0);if(['aes','hyp','recomp'].includes(p.goal)&&D.cTot>=90&&run>D.cTot*.7)out.push(['info','Gairebé tot el cardio ha estat corrent. Si prioritzes el múscul, alterna-ho amb natació o bici: algunes metaanàlisis troben més interferència amb la carrera, tot i que les més recents no.']);
+ if(Pv.load>0&&D.load>Pv.load*1.3)out.push(['mid',`La càrrega de cardio (sRPE) ha pujat un ${n0((D.load/Pv.load-1)*100)} % respecte a la setmana anterior. Millor augmentar-la de manera gradual.`]);
+ const leg=new Set(D.W.filter(w=>w.exs.some(x=>EX[x.ex]&&['quadriceps','isquios','glutis'].includes(EX[x.ex].m))).map(w=>w.date));
+ if(D.C.some(c=>leg.has(c.date)))out.push(['info',"Has fet cardio i cames el mateix dia. No perjudica la força màxima ni la hipertròfia, però sí la força explosiva: si pots, separa-ho 3 h o més, i si no, fes primer la força."]);
+ if(mi){const nx=mesoInfo(addD(ws,7));if(mi.deload)out.push(['info','Setmana de descàrrega: l\'objectiu és recuperar, no batre marques.']);else if(nx&&nx.deload)out.push(['info','La setmana que ve toca descàrrega: meitat de sèries, mateixos pesos i RIR 4 o més.'])}
+ return out}
+
+/* ---------- UI helpers ---------- */
+let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),1800)}
+let sheetCb=null;
+function sheet(html,mount){const w=$('#sheet'),s=w.querySelector('.sheet');s.innerHTML='<div class="grab"></div>'+html;s.scrollTop=0;w.hidden=false;requestAnimationFrame(()=>requestAnimationFrame(()=>w.classList.add('on')));mount&&mount(s)}
+function closeSheet(){const w=$('#sheet');w.classList.remove('on');setTimeout(()=>{if(!w.classList.contains('on'))w.hidden=true},230)}
+function confirmS(msg,yes,cb){sheetCb=cb;sheet(`<h3>${esc(msg)}</h3><div class="grid2"><button class="btn" data-act="close">Cancel·la</button><button class="btn red" data-act="cbok">${esc(yes)}</button></div>`)}
+function rings(v,size){const sw=size*.115,g=3;let o='';v.forEach((x,i)=>{const r=size/2-sw/2-i*(sw+g),C=2*Math.PI*r,p=Math.min(x.p||0,1);
+ o+=`<circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${x.c}" stroke-opacity=".2" stroke-width="${sw}"/>`;
+ if(p>0)o+=`<circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${x.c}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${C*p} ${C}" transform="rotate(-90 ${size/2} ${size/2})"/>`});
+ return`<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" role="img" aria-label="Anells d'activitat">${o}</svg>`}
+const ICON={run:'<path d="M13 4.5a1.5 1.5 0 1 0 0-.01M9 20l2.5-5 3 2.5V21M7 12l3-4 4 1 2 3 3 1"/>',swim:'<path d="M2 17c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5M8 13l4-5 4 3M16 6.5a1.5 1.5 0 1 0 0-.01"/>',bike:'<circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h5l3 7M9 6h3"/>',lift:'<path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',bolt:'<path d="M13 3L5 13h6l-1 8 8-10h-6z"/>'};
+const ic=(k,col)=>`<span class="ic" style="background:${col}22;color:${col}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg></span>`;
+const CT={run:['Córrer','run'],swim:['Nedar','swim'],bike:['Bicicleta','bike'],row:['Rem (ergòmetre)','bolt'],ell:['El·líptica','heart'],walk:['Caminar','run'],hiit:['HIIT','bolt'],hyrox:['Hyrox','bolt'],other:['Altres','heart']};
+const HY=['SkiErg 1000 m','Sled push 50 m','Sled pull 50 m','Burpees amb salt 80 m','Rem 1000 m','Farmers carry 200 m','Sandbag lunges 100 m','Wall balls 100'];
+function cardioMetric(c){const km=num(c.km),min=num(c.min);if(c.type==='swim'&&km)return`${n0(km*1000)} m · ${mmss(min*60/(km*10))} /100 m`;if(['run','walk'].includes(c.type)&&km)return`${n1(km)} km · ${mmss(min*60/km)} /km`;if(c.type==='bike'&&km)return`${n1(km)} km · ${n1(km/(min/60))} km/h`;if(c.type==='hyrox'&&c.total)return`Temps total ${hms(c.total)}`;return km?`${n1(km)} km`:''}
+const LV={good:'var(--grn)',mid:'var(--org)',bad:'var(--red)',info:'var(--cy)'};
+
+/* ---------- Charts ---------- */
+const ro=new ResizeObserver(es=>es.forEach(e=>draw(e.target)));
+function chart(el,spec){el._s=spec;ro.observe(el);draw(el)}
+function draw(el){const s=el._s;if(!s)return;const W=el.clientWidth,H=el.clientHeight;if(!W)return;let o='';
+ if(s.type==='bar'){const max=Math.max(...s.vals,1),bw=W/s.vals.length,b=22;s.vals.forEach((v,i)=>{const h=(H-b-18)*v/max,w=Math.min(34,bw*.58),x=i*bw+(bw-w)/2;
+  o+=`<rect x="${x}" y="${H-b-h}" width="${w}" height="${v?Math.max(h,3):3}" rx="5" fill="${v?s.color:'#2c2c2e'}"/><text x="${x+w/2}" y="${H-5}" text-anchor="middle">${s.labels[i]}</text>`;
+  if(v&&W>300)o+=`<text class="vl" x="${x+w/2}" y="${H-b-h-5}" text-anchor="middle">${s.fmt(v)}</text>`})}
+ else{const pts=s.vals.map((v,i)=>[i,v]).filter(p=>p[1]);if(!pts.length){el.innerHTML=`<div class="empty">Sense dades</div>`;return}
+  let lo=Math.min(...pts.map(p=>p[1])),hi=Math.max(...pts.map(p=>p[1]));const m=(hi-lo)*.15||hi*.05||1;lo-=m;hi+=m;const L=40,R=10,T=14,B=22;
+  const X=i=>L+(W-L-R)*(s.vals.length>1?i/(s.vals.length-1):.5),Y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));
+  [lo+m,hi-m].forEach(v=>{o+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2c2c2e"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${n0(v)}</text>`});
+  o+=`<path d="${pts.map((p,k)=>(k?'L':'M')+X(p[0])+' '+Y(p[1])).join('')}" fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+  pts.forEach(p=>o+=`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3.5" fill="${s.color}"/>`);
+  s.labels.forEach((l,i)=>{if((W-50)/s.vals.length>58||i%2===(s.labels.length-1)%2)o+=`<text x="${i===s.labels.length-1?W-R:X(i)}" y="${H-5}" text-anchor="${i===s.labels.length-1?'end':'middle'}">${l}</text>`})}
+ el.innerHTML=`<svg width="${W}" height="${H}">${o}</svg>`}
+
+/* ---------- Views ---------- */
+let view='home',progWeek=null,planSeg='plan',libQ='',libM='',e1Sel=null,calMonth=null,draft=null;
+function go(v){view=v;document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='me')draft=null;render();window.scrollTo(0,0)}
+function render(){({home:rHome,cal:rCal,plan:rPlan,prog:rProg,me:rMe})[view]()}
+const hdr=(t,sub)=>`<div class="sub">${esc(sub||'')}</div><h1>${esc(t)}</h1>`;
+const longDate=s=>{const d=pd(s);return DWL[d.getDay()]+', '+d.getDate()+' '+MO[d.getMonth()]};
+const cap=t=>t?t[0].toUpperCase()+t.slice(1):t;
+const exList=d=>d.items.slice(0,4).map(i=>esc(EX[i.ex]?.n)).join(' · ')+(d.items.length>4?` · +${d.items.length-4}`:'');
+
+function ringCard(ws){const D=weekData(ws),P=S.program,mi=mesoInfo(ws);const pl=P?P.days.length:0,ps=Math.round(planSets()*(mi&&mi.deload?.5:1));
+ const v=[{p:pl?D.W.length/pl:0,c:'var(--red)'},{p:ps?D.sets/ps:0,c:'var(--grn)'},{p:D.cTot/150,c:'var(--cy)'}];
+ const lg=(c,l,a,b,u)=>`<div style="margin-bottom:8px"><div class="muted" style="font-weight:600">${l}</div><div class="big num" style="color:${c}">${a}<span style="font-size:20px">/${b}</span><span class="unit" style="color:${c}">${u}</span></div></div>`;
+ return`<div class="card row" style="gap:18px;padding:18px">${rings(v,138)}<div>${lg('var(--red)','Sessions',D.W.length,pl,'')}${lg('var(--grn)','Sèries',D.sets,ps,'')}${lg('var(--cy)','Cardio',n0(D.cTot),150,'min')}</div></div>`}
+
+function rHome(){const el=$('#v-home'),t=today();
+ if(!S.profile){el.innerHTML=hdr('Benvingut',cap(longDate(t)))+`<div class="card"><p class="ct">Comencem</p><p class="muted">Revisa el teu perfil i objectiu i et generaré una rutina amb volum, intensitat, progressió i descàrregues basats en l'evidència.</p><button class="btn pri full" data-act="tab" data-v="me">Configurar perfil</button><div style="height:10px"></div><button class="btn full" data-act="demo">Provar amb dades d'exemple</button></div>`;return}
+ const ws=monday(t),P=S.program,mi=mesoInfo();let h=hdr('Resum',cap(longDate(t)))+ringCard(ws);
+ if(S.active)h+=`<div class="card"><p class="ct">Entrenament en curs</p><p class="muted">${esc(S.active.name)}</p><button class="btn pri full" data-act="openwo">Continuar</button></div>`;
+ else if(P){const k=plannedIdx(t),dn=doneOn(t);
+  if(dn.length)h+=`<div class="card"><div class="muted" style="font-weight:600">Avui</div><p class="ct" style="font-size:22px;margin:2px 0 4px;color:var(--grn)">${esc(dn[0].name)} · fet</p><p class="muted" style="margin:0">${dn[0].exs.reduce((a,x)=>a+x.sets.length,0)} sèries completades. Bon treball.</p></div>`;
+  else if(k>=0){const d=P.days[k];h+=`<div class="card"><div class="muted" style="font-weight:600">Avui toca</div><p class="ct" style="font-size:22px;margin:2px 0 6px">${esc(d.name)}</p><p class="muted" style="margin:0 0 12px">${exList(d)} · ~${n0(estMin(d)*(mi&&mi.deload?.6:1))} min</p><button class="btn pri full" data-act="start" data-d="${k}">Començar</button></div>`}
+  else{const nx=nextPlanned(t);h+=`<div class="card"><div class="muted" style="font-weight:600">Avui</div><p class="ct" style="font-size:22px;margin:2px 0 6px">Dia de descans</p>${nx?`<p class="muted" style="margin:0 0 12px">Següent: <b style="color:var(--t)">${esc(P.days[nx.k].name)}</b>, ${DWM[wdOf(nx.date)]}.</p><button class="btn full" data-act="start" data-d="${nx.k}">Avançar-lo a avui</button>`:''}</div>`}
+  const cs=(P.cardio||[]).filter(c=>c[0]===wdOf(t));if(cs.length)h+=`<div class="card row">${ic(CT[cs[0][1]]?CT[cs[0][1]][1]:'heart','var(--cy)')}<div class="sp"><div style="font-weight:600">Cardio suggerit</div><div class="muted">${esc(cs[0][2])}</div></div></div>`;
+  if(mi)h+=`<div class="card"><p class="ct">Mesocicle ${mi.num} · setmana ${mi.w+1} de ${mi.meso}</p><div class="meso">${Array.from({length:mi.meso},(_,i)=>`<span class="${i===mi.meso-1?'d':''} ${i<=mi.w?'on':''}"></span>`).join('')}</div><p class="muted" style="margin:0">${mi.deload?'Setmana de descàrrega: meitat de sèries, mateixos pesos, RIR 4 o més.':`Objectiu d'esforç: deixar <b style="color:var(--t)">${mi.rir} rep${mi.rir>1?'s':''} en reserva</b> (RIR ${mi.rir}).`}</p></div>`}
+ if(S.workouts.length>=3&&(!S.lastBackup||diffD(S.lastBackup,t)>=14))h+=`<div class="card row"><div class="sp"><div style="font-weight:600">Fes una còpia de seguretat</div><div class="muted" style="font-size:14px">${S.lastBackup?'Fa més de 2 setmanes de l\'última.':'Encara no n\'has fet cap.'} Desa-la a Fitxers o iCloud.</div></div><button class="btn sm pri" data-act="export">Desar</button></div>`;
+ h+=`<div class="grid2" style="margin-bottom:12px"><button class="btn" data-act="start" data-d="">Entrenament lliure</button><button class="btn" data-act="cardio">Afegir cardio</button></div>`;
+ h+=`<div class="card" data-act="weekly" style="cursor:pointer"><div class="row"><div class="sp"><p class="ct">Resum setmanal</p><p class="muted" style="margin:0">Gràfics, progrés i anàlisi de la setmana</p></div><span style="color:var(--t3);font-size:22px">›</span></div></div>`;
+ const rec=[...S.workouts.map(w=>({d:w.date,t:w.start||0,h:`${ic('lift','var(--grn)')}<div class="sp"><div style="font-weight:600">${esc(w.name)}</div><div class="muted">${fD(w.date)} · ${w.exs.reduce((a,x)=>a+x.sets.length,0)} sèries</div></div>`})),...S.cardio.map(c=>({d:c.date,t:c.ts||0,h:`${ic(CT[c.type][1],'var(--cy)')}<div class="sp"><div style="font-weight:600">${CT[c.type][0]}</div><div class="muted">${fD(c.date)} · ${n0(num(c.min))} min ${cardioMetric(c)?'· '+cardioMetric(c):''}</div></div>`}))].sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:b.t-a.t).slice(0,5);
+ if(rec.length)h+=`<h2>Activitat recent</h2><div class="card list">${rec.map(r=>`<div class="it">${r.h}</div>`).join('')}</div>`;
+ el.innerHTML=h}
+
+/* calendar */
+function rCal(){const el=$('#v-cal'),t=today(),P=S.program;if(!calMonth)calMonth=t.slice(0,8)+'01';
+ const first=calMonth,mo=pd(first).getMonth(),y=pd(first).getFullYear();const start=addD(first,-wdOf(first));
+ const MOL=['gener','febrer','març','abril','maig','juny','juliol','agost','setembre','octubre','novembre','desembre'];
+ let cells='';for(let i=0;i<42;i++){const d=addD(start,i);const dd=pd(d);if(i>=35&&dd.getMonth()!==mo)break;
+  const k=plannedIdx(d),dn=doneOn(d),cd=S.cardio.filter(c=>c.date===d),mi=P&&d>=P.start?mesoInfo(d):null;const cs=P&&(P.cardio||[]).some(c=>c[0]===wdOf(d));
+  let mk='';if(dn.length)mk+='<i class="m done"></i>';else if(k>=0)mk+=`<i class="m ${d<t?'miss':'plan'}"></i>`;
+  if(cd.length)mk+='<i class="m cdone"></i>';else if(cs&&d>=t)mk+='<i class="m cplan"></i>';
+  cells+=`<button class="cd ${dd.getMonth()!==mo?'out':''} ${d===t?'today':''} ${mi&&mi.deload?'dl':''}" data-act="calday" data-d="${d}" aria-label="${longDate(d)}"><span class="dn">${dd.getDate()}</span><span class="mks">${mk}</span></button>`}
+ const ws=monday(t);let ag='';for(let i=0;i<7;i++){const d=addD(ws,i),k=plannedIdx(d),dn=doneOn(d),cs=P?(P.cardio||[]).filter(c=>c[0]===i):[],cd=S.cardio.filter(c=>c.date===d);
+  const st=dn.length?'<span style="color:var(--grn)">Fet</span>':k>=0&&d<t?'<span style="color:var(--red)">Pendent</span>':'';
+  ag+=`<button class="it" style="width:100%;text-align:left" data-act="calday" data-d="${d}"><div style="width:46px;flex:none"><div class="muted" style="font-size:12px;font-weight:700;text-transform:uppercase;${d===t?'color:var(--grn)':''}">${DW[i]}</div><div style="font-size:20px;font-weight:700">${pd(d).getDate()}</div></div><div class="sp"><div style="font-weight:600">${k>=0?esc(P.days[k].name):'Descans'}</div><div class="muted" style="font-size:13px">${cd.length?cd.map(c=>CT[c.type][0]+' '+n0(num(c.min))+' min').join(' · '):cs.length?'Cardio: '+esc(cs[0][2]):''}</div></div><div style="font-size:13px;font-weight:600">${st}</div></button>`}
+ el.innerHTML=hdr('Calendari',P?esc(P.name):'')+`<div class="card"><div class="row" style="margin-bottom:10px"><button class="btn sm" data-act="mon" data-n="-1" aria-label="Mes anterior">‹</button><div class="sp" style="text-align:center;font-weight:700;font-size:17px">${cap(MOL[mo])} ${y}</div><button class="btn sm" data-act="mon" data-n="1" aria-label="Mes següent">›</button></div>
+ <div class="cal">${DW.map(d=>`<span class="cw">${d}</span>`).join('')}${cells}</div>
+ <div class="lgd"><span><i class="m done"></i>Força feta</span><span><i class="m plan"></i>Prevista</span><span><i class="m miss"></i>No feta</span><span><i class="m cdone"></i>Cardio</span><span><i class="m cplan"></i>Cardio suggerit</span><span><i class="sw"></i>Descàrrega</span></div></div>
+ <h2>Aquesta setmana</h2><div class="card list">${ag}</div>`}
+function calDay(d){const P=S.program,t=today(),k=plannedIdx(d),dn=doneOn(d),cd=S.cardio.filter(c=>c.date===d),mi=P?mesoInfo(d):null,cs=P?(P.cardio||[]).filter(c=>c[0]===wdOf(d)):[];
+ let h=`<h3>${cap(longDate(d))}</h3>`;if(mi&&d>=P.start)h+=`<p class="muted" style="margin-top:-6px">Mesocicle ${mi.num} · setmana ${mi.w+1}${mi.deload?' · descàrrega':` · RIR ${mi.rir}`}</p>`;
+ dn.forEach(w=>{h+=`<div class="card" style="background:var(--c2)"><p class="ct" style="color:var(--grn)">${esc(w.name)} · fet</p>${w.exs.map(x=>`<div class="muted num" style="font-size:14px"><b style="color:var(--t)">${esc(EX[x.ex]?.n||x.ex)}</b> ${x.sets.map(s=>n1(num(s.kg))+'×'+s.reps).join(' · ')}</div>`).join('')}</div>`});
+ if(k>=0&&!dn.length){const d0=P.days[k];h+=`<div class="card" style="background:var(--c2)"><p class="ct">${esc(d0.name)}</p>${d0.items.map(it=>{const sg=suggest(it,mi);const n=mi&&mi.deload?Math.ceil(it.sets/2):it.sets;return`<div class="row" style="padding:5px 0;font-size:14px"><span class="sp">${esc(EX[it.ex]?.n)}</span><span class="muted num" style="white-space:nowrap">${n}×${it.rmin}–${it.rmax}${sg.kg!=null?' · '+n1(sg.kg)+' kg':''}</span></div>`}).join('')}<p class="muted" style="margin:8px 0 0;font-size:13px">Durada estimada ~${n0(estMin(d0)*(mi&&mi.deload?.6:1))} min. Els pesos són suggeriments segons l'últim registre.</p></div>`;
+  if(d===t)h+=`<button class="btn pri full" data-act="start" data-d="${k}">Començar</button><div style="height:10px"></div>`}
+ if(k<0&&!dn.length)h+=`<p class="muted">Dia de descans de força.</p>`;
+ cd.forEach(c=>h+=`<div class="card row" style="background:var(--c2)">${ic(CT[c.type][1],'var(--cy)')}<div class="sp"><div style="font-weight:600">${CT[c.type][0]} · ${n0(num(c.min))} min</div><div class="muted">${esc(cardioMetric(c))}</div></div></div>`);
+ if(!cd.length&&cs.length)h+=`<div class="card row" style="background:var(--c2)">${ic(CT[cs[0][1]]?CT[cs[0][1]][1]:'heart','var(--cy)')}<div class="sp"><div style="font-weight:600">Cardio suggerit</div><div class="muted">${esc(cs[0][2])}</div></div></div>`;
+ if(d<=t)h+=`<button class="btn full" data-act="cardio" data-date="${d}">Afegir cardio aquest dia</button>`;
+ sheet(h)}
+
+/* routine view */
+function rPlan(){const el=$('#v-plan');const P=S.program;let h=hdr('Rutina',P?(P.custom?'Rutina pròpia':'Rutina generada')+' · '+(GOALS[P.goal]?.n||''):'')+`<div class="seg"><button class="${planSeg==='plan'?'on':''}" data-act="seg" data-s="plan">Rutina</button><button class="${planSeg==='lib'?'on':''}" data-act="seg" data-s="lib">Exercicis (${EXL.length})</button></div>`;
+ if(planSeg==='lib'){h+=`<input id="libq" type="search" placeholder="Cerca un exercici" value="${esc(libQ)}" style="margin-bottom:10px"><div class="chips" style="margin-bottom:12px"><button class="chip ${libM?'':'on'}" data-act="libm" data-m="">Tots</button>${Object.keys(MUS).map(m=>`<button class="chip ${libM===m?'on':''}" data-act="libm" data-m="${m}">${MUS[m]}</button>`).join('')}</div><div class="card list" id="liblist"></div>`;
+  el.innerHTML=h;libList();$('#libq').addEventListener('input',e=>{libQ=e.target.value;libList()});return}
+ if(!P){el.innerHTML=h+`<div class="card"><p class="ct">Encara no tens cap rutina</p><p class="muted">Genera'n una segons el teu objectiu o crea-la tu i l'analitzaré.</p><button class="btn pri full" data-act="regen">Generar segons l'objectiu</button><div style="height:10px"></div><button class="btn full" data-act="newr">Crear rutina pròpia</button></div>`;return}
+ const mi=mesoInfo(),A=audit(P),iss=A.out.filter(o=>o[0]==='mid'||o[0]==='bad').length;
+ h+=`<div class="card"><button style="text-align:left;width:100%" data-act="rename"><p class="ct" style="font-size:20px">${esc(P.name)} <span class="muted" style="font-size:14px">✎</span></p></button><p class="muted" style="margin:2px 0 12px">Mesocicle de ${P.meso} setmanes (${P.meso-1} de càrrega + 1 de descàrrega). Ara: setmana ${mi.w+1}${mi.deload?', descàrrega':`, RIR ${mi.rir}`}.</p>
+ <button class="btn pri full" data-act="audit">${iss?`Analitzar · ${iss} millor${iss>1?'es':'a'} possible${iss>1?'s':''}`:'Analitzar · tot correcte'}</button><div style="height:10px"></div><button class="btn full" data-act="weights">Els meus pesos actuals</button><div style="height:10px"></div><div class="grid2"><button class="btn sm" data-act="newr">Crear rutina pròpia</button><button class="btn sm" data-act="myr">Les meves rutines${S.routines.length?` (${S.routines.length})`:''}</button></div></div>`;
+ [...P.days.map((d,di)=>({d,di}))].sort((a,b)=>a.d.wd-b.d.wd).forEach(({d,di})=>{h+=`<div class="row" style="margin:22px 2px 10px"><button class="chip" data-act="dayopt" data-d="${di}">${DW[d.wd]} ▾</button><h2 class="sp" style="margin:0;font-size:19px">${esc(d.name)}</h2><button class="btn sm pri" data-act="start" data-d="${di}">Començar</button></div><div class="card list">`+d.items.map((it,ii)=>{const e=EX[it.ex];return`<div class="it" data-act="edititem" data-d="${di}" data-i="${ii}" style="cursor:pointer"><div class="sp"><div style="font-weight:600">${esc(e?e.n:it.ex)}</div><div class="muted num">${it.sets} × ${it.rmin}–${it.rmax} · descans ${mmss(it.rest)} · ${e?MUS[e.m]:''}</div>${wLine(it,mi)}</div><span style="color:var(--t3)">›</span></div>`}).join('')+`<div class="it"><button class="btn sm" data-act="additem" data-d="${di}">+ Afegir exercici</button><span class="sp"></span><span class="muted num" style="font-size:13px">~${n0(estMin(d))} min</span></div></div>`});
+ h+=`<div style="height:8px"></div><button class="btn full" data-act="addday">+ Afegir dia</button><div style="height:10px"></div><button class="btn full" data-act="regen">Generar rutina nova segons l'objectiu</button>`;
+ el.innerHTML=h}
+function wLine(it,mi){const c=curWeight(it.ex);if(!c)return`<div style="font-size:13px;color:var(--org);margin-top:2px">Sense pes: toca per afegir-lo</div>`;const sg=suggest(it,mi);return`<div class="num" style="font-size:13px;margin-top:2px"><span class="muted">Ara ${n1(c.kg)}×${c.reps}</span> <span style="color:var(--grn)">→ ${sg.kg!=null?n1(sg.kg)+'×'+sg.reps:''}${mi&&mi.deload?' (descàrrega)':''}</span></div>`}
+function weightsSheet(){const P=S.program;const seen=new Set();const L=[];[...P.days].sort((a,b)=>a.wd-b.wd).forEach(d=>d.items.forEach(it=>{if(!seen.has(it.ex)){seen.add(it.ex);L.push({it,d})}}));
+ sheet(`<h3>Els meus pesos actuals</h3><p class="muted" style="margin-top:-6px;font-size:14px">Posa el pes i les repeticions que fas ara amb bona tècnica en una sèrie de treball. A partir d'aquí calculo la sobrecàrrega de cada setmana. En exercicis amb pes corporal, posa només el llast (0 si no en fas servir).</p>${L.map(({it,d})=>{const e=EX[it.ex],c=curWeight(it.ex);return`<div class="row" style="padding:8px 0;border-top:.5px solid var(--c3)"><div class="sp"><div style="font-weight:600;font-size:15px">${esc(e.n)}</div><div class="muted" style="font-size:12.5px">${DW[d.wd]} · rang ${it.rmin}–${it.rmax}${c&&c.src==='log'?' · últim registre '+fD(c.date):''}</div></div><input class="num" style="width:76px;text-align:center" inputmode="decimal" placeholder="kg" data-wk="${it.ex}" value="${c?String(c.kg).replace('.',','):''}" aria-label="kg ${esc(e.n)}"><input class="num" style="width:58px;text-align:center" inputmode="numeric" placeholder="reps" data-wr="${it.ex}" value="${c?c.reps:''}" aria-label="reps ${esc(e.n)}"></div>`}).join('')}<div style="height:12px"></div><button class="btn pri full" id="wsave">Desar i calcular progressió</button>`,s=>{s.querySelector('#wsave').onclick=()=>{let n=0;s.querySelectorAll('[data-wk]').forEach(i=>{const id=i.dataset.wk,r=s.querySelector(`[data-wr="${id}"]`).value;if(i.value!==''&&r!==''){const b=JSON.stringify(S.baseline||{});setBaseline(id,i.value,r);if(JSON.stringify(S.baseline)!==b)n++}});save();closeSheet();render();toast(n?`${n} pesos desats`:'Sense canvis')}})}
+function libList(){const q=slug(libQ);const L=EXL.filter(e=>(!libM||e.m===libM)&&(!q||e.id.includes(q)));
+ $('#liblist').innerHTML=L.length?L.map(e=>{const b=bestE1(e.id);return`<div class="it" data-act="exinfo" data-e="${e.id}" style="cursor:pointer"><div class="sp"><div style="font-weight:600">${esc(e.n)}</div><div class="muted">${MUS[e.m]} · ${EQ[e.e]||''}</div></div>${b?`<span class="muted num">${n0(b)} kg</span>`:''}</div>`}).join(''):`<div class="empty">Cap resultat</div>`}
+function bestE1(id){let b=0;S.workouts.forEach(w=>w.exs.forEach(x=>{if(x.ex!==id)return;x.sets.forEach(s=>{if(s.done)b=Math.max(b,e1(effKg(EX[id],s.kg),+s.reps,s.rir))})}));return b}
+function auditSheet(){const P=S.program,A=audit(P),p=S.profile||DEFPROF;const fixes=A.out.filter(o=>o[2]);
+ sheet(`<h3>Anàlisi de la rutina</h3><p class="muted" style="margin-top:-6px">Objectiu: ${esc(GOALS[P.goal]?.n||'')}${p.weak&&p.weak.length?` · punts febles: ${p.weak.map(m=>MUS[m].toLowerCase()).join(', ')}`:''}</p>
+ <div class="card" style="background:var(--c2)">${A.out.map((o,i)=>`<div class="an"><span class="dot" style="background:${LV[o[0]]}"></span><div class="sp">${esc(o[1])}${o[2]?`<div><button class="btn sm" style="margin-top:8px;background:var(--c3)" data-act="fix" data-i="${i}">${esc(o[3])}</button></div>`:''}</div></div>`).join('')}</div>
+ ${fixes.length>1?`<button class="btn pri full" data-act="fixall">Aplicar totes les millores (${fixes.length})</button><div style="height:14px"></div>`:''}
+ <p class="ct" style="font-size:15px">Volum setmanal per múscul</p><table class="vt"><thead><tr><th>Múscul</th><th>Directes</th><th>Efectives</th><th>Objectiu</th><th>Dies</th></tr></thead><tbody>${A.rows.map(r=>{const c=r.d<r.t*.7?'var(--org)':r.d>r.t*1.45&&r.d>12?'var(--red)':'var(--grn)';return`<tr><td>${MUS[r.m]}${(p.weak||[]).includes(r.m)?' <span style="color:var(--org)">●</span>':''}</td><td style="color:${c}">${r.d}</td><td>${n1(r.e)}</td><td>~${r.t}</td><td>${r.f}</td></tr>`}).join('')}</tbody></table>
+ <p class="muted" style="font-size:12.5px">Directes: sèries on el múscul és el principal. Efectives: + 0,5 per cada sèrie on hi participa de manera secundària. ● punt feble.</p><button class="btn full" data-act="close">Tanca</button>`)}
+
+function rProg(){const el=$('#v-prog');const ws=progWeek||monday(today());const D=weekData(ws),mi=mesoInfo(ws);
+ let h=`<div class="sub">${mi?`Mesocicle ${mi.num} · setmana ${mi.w+1}${mi.deload?' · descàrrega':''}`:''}</div><h1>Progrés</h1>`;
+ h+=`<div class="row" style="margin-bottom:12px"><button class="btn sm" data-act="wk" data-n="-7" aria-label="Setmana anterior">‹</button><div class="sp" style="text-align:center;font-weight:700">${fD(ws)} – ${fD(addD(ws,6))}</div><button class="btn sm" data-act="wk" data-n="7" aria-label="Setmana següent" ${ws>=monday(today())?'disabled style="opacity:.3"':''}>›</button></div>`;
+ h+=ringCard(ws);
+ h+=`<div class="card"><p class="ct">Anàlisi</p>${analyze(ws).map(([k,t])=>`<div class="an"><span class="dot" style="background:${LV[k]}"></span><span>${esc(t)}</span></div>`).join('')}</div>`;
+ const vt=D.vol.reduce((a,b)=>a+b,0);
+ h+=`<div class="card"><div class="row"><p class="ct sp">Volum de càrrega</p><span class="big num" style="font-size:22px">${kfmt(vt)}<span class="unit">kg</span></span></div><p class="muted" style="margin:0 0 6px">kg × repeticions per dia</p><div class="fig" id="ch-vol"></div></div>`;
+ const plan=planMuscles(),f=mi&&mi.deload?.5:1,weak=(S.profile&&S.profile.weak)||[];
+ h+=`<div class="card"><p class="ct">Sèries per grup muscular</p><p class="muted" style="margin:0 0 8px">Fetes / planificades. Les sèries indirectes compten 0,5. ● punt feble.</p><div class="bars">${MAJOR.map(m=>{const d=D.mus[m]||0,t=(plan[m]||0)*f;const p=t?Math.min(1,d/t):d?1:0;const c=t&&d<t*.7?'var(--org)':t&&d>t*1.3?'var(--red)':'var(--grn)';return`<div class="br"><span>${MUS[m]}${weak.includes(m)?' <span style="color:var(--org)">●</span>':''}</span><span class="tr"><span class="fl" style="display:block;width:${p*100}%;background:${c}"></span></span><span class="v">${n1(d)}${t?'/'+n1(t):''}</span></div>`}).join('')}</div></div>`;
+ const used=[...new Set(S.workouts.flatMap(w=>w.exs.filter(x=>x.sets.some(s=>s.done)).map(x=>x.ex)))].filter(id=>EX[id]);
+ const freq=id=>S.workouts.filter(w=>w.exs.some(x=>x.ex===id)).length;used.sort((a,b)=>(EX[a].t==='c'?0:1)-(EX[b].t==='c'?0:1)||freq(b)-freq(a));
+ if(!e1Sel||!used.includes(e1Sel))e1Sel=used[0];
+ if(used.length)h+=`<div class="card"><p class="ct">Força estimada (e1RM)</p><select id="e1sel" style="margin:6px 0 4px">${used.map(id=>`<option value="${id}" ${id===e1Sel?'selected':''}>${esc(EX[id].n)}</option>`).join('')}</select><p class="muted" style="margin:0 0 6px">Millor sèrie de cada setmana · Epley amb RIR</p><div class="fig" id="ch-e1"></div></div>`;
+ const ck=Object.keys(D.cmin);
+ h+=`<div class="card"><div class="row"><p class="ct sp">Cardio</p><span class="big num" style="font-size:22px;color:var(--cy)">${n0(D.cTot)}<span class="unit">min</span></span></div>${ck.length?`<div class="bars" style="margin-top:6px">${ck.map(k=>`<div class="br"><span>${CT[k][0]}</span><span class="tr"><span class="fl" style="display:block;width:${D.cmin[k]/Math.max(...Object.values(D.cmin))*100}%;background:var(--cy)"></span></span><span class="v">${n0(D.cmin[k])} min</span></div>`).join('')}</div><p class="muted" style="margin:8px 0 0">Càrrega interna (sRPE = RPE × min): <b style="color:var(--t)">${n0(D.load)} UA</b></p>`:`<p class="muted">Cap sessió aquesta setmana.</p>`}</div>`;
+ const items=[...D.W.map(w=>({d:w.date,h:`<details class="it" style="display:block"><summary class="row">${ic('lift','var(--grn)')}<div class="sp"><div style="font-weight:600">${esc(w.name)}</div><div class="muted">${DW[wdOf(w.date)]} ${fD(w.date)}${w.end?' · '+n0((w.end-w.start)/6e4)+' min':''}</div></div></summary><div style="padding:8px 0 0 50px">${w.exs.map(x=>`<div style="margin-bottom:6px"><div style="font-weight:600;font-size:14px">${esc(EX[x.ex]?.n||x.ex)}</div><div class="muted num">${x.sets.filter(s=>s.done).map(s=>`${n1(num(s.kg))}×${s.reps}${s.rir!==''&&s.rir!=null?' @'+s.rir:''}`).join(' · ')}</div></div>`).join('')}<button class="btn sm red" data-act="delw" data-id="${w.id}">Eliminar sessió</button></div></details>`})),
+ ...D.C.map(c=>({d:c.date,h:`<details class="it" style="display:block"><summary class="row">${ic(CT[c.type][1],'var(--cy)')}<div class="sp"><div style="font-weight:600">${CT[c.type][0]}</div><div class="muted">${DW[wdOf(c.date)]} ${fD(c.date)} · ${n0(num(c.min))} min</div></div></summary><div class="muted" style="padding:8px 0 0 50px">${esc(cardioMetric(c))}${c.hr?` · FC ${esc(c.hr)} bpm`:''}${c.rpe?` · RPE ${esc(c.rpe)}`:''}${c.st?'<br>'+HY.map((n,i)=>c.st[i]?`${n}: ${esc(c.st[i])}`:'').filter(Boolean).join('<br>'):''}${c.notes?'<br>'+esc(c.notes):''}<br><button class="btn sm red" data-act="delc" data-id="${c.id}" style="margin-top:8px">Eliminar</button></div></details>`}))].sort((a,b)=>a.d<b.d?-1:1);
+ h+=`<h2>Sessions</h2><div class="card list">${items.length?items.map(i=>i.h).join(''):'<div class="empty">Cap sessió</div>'}</div>`;
+ el.innerHTML=h;
+ chart($('#ch-vol'),{type:'bar',vals:D.vol,labels:DW,color:'var(--grn)',fmt:kfmt});
+ if(used.length){const draw1=()=>{const lab=[],vals=[];for(let i=7;i>=0;i--){const w=addD(ws,-7*i);lab.push(fD(w).replace(/\.$/,''));vals.push(weekData(w).best[e1Sel]||0)}chart($('#ch-e1'),{type:'line',vals,labels:lab,color:'var(--red)'})};draw1();$('#e1sel').addEventListener('change',e=>{e1Sel=e.target.value;draw1()})}}
+
+/* profile */
+function readForm(){if(!draft||!$('#p-sex'))return;const g=id=>$(id).value;Object.assign(draft,{sex:g('#p-sex'),age:num(g('#p-age'))||'',height:num(g('#p-height'))||'',weight:num(g('#p-weight'))||'',level:g('#p-level'),goal:g('#p-goal'),minutes:+g('#p-min')})}
+function rMe(){if(!draft)draft=JSON.parse(JSON.stringify(S.profile||DEFPROF));const p=draft,el=$('#v-me');
+ const sel=(id,o,v)=>`<select id="${id}">${Object.entries(o).map(([k,l])=>`<option value="${k}" ${String(v)===k?'selected':''}>${l}</option>`).join('')}</select>`;
+ const chips=(k,opts)=>`<div class="chips wrap">${opts.map(([v,l])=>`<button class="chip ${p[k].map(String).includes(String(v))?'on':''}" data-act="ptog" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
+ const GN={};for(const g in GOALS)GN[g]=GOALS[g].n;
+ el.innerHTML=hdr('Perfil','Les teves dades i el teu objectiu')+`<div class="card"><div class="fx">
+ <div class="fld"><label for="p-sex">Sexe</label>${sel('p-sex',{h:'Home',d:'Dona'},p.sex)}</div>
+ <div class="fld"><label for="p-age">Edat</label><input id="p-age" inputmode="numeric" value="${esc(p.age)}" placeholder="anys"></div>
+ <div class="fld"><label for="p-height">Alçada (cm)</label><input id="p-height" inputmode="numeric" value="${esc(p.height)}"></div>
+ <div class="fld"><label for="p-weight">Pes (kg)</label><input id="p-weight" inputmode="decimal" value="${esc(p.weight)}"></div></div>
+ <div class="fld"><label for="p-level">Experiència entrenant</label>${sel('p-level',LEVELS,p.level)}</div>
+ <div class="fld"><label for="p-goal">Objectiu</label>${sel('p-goal',GN,p.goal)}<p class="muted" id="gdesc" style="font-size:13.5px;margin:6px 2px 0">${esc(GOALS[p.goal]?.d||'')}</p></div>
+ <div class="fld"><label>Dies d'entrenament de força</label>${chips('wd',DW.map((d,i)=>[i,d]))}</div>
+ <div class="fld"><label for="p-min">Minuts per sessió</label>${sel('p-min',{45:'45',60:'60',75:'75',90:'90',105:'105'},p.minutes)}</div>
+ <div class="fld"><label>Punts febles (més volum i al principi de la sessió)</label>${chips('weak',MAJOR.map(m=>[m,MUS[m]]))}</div>
+ <div class="fld"><label>Punts forts (es mantenen amb volum complet)</label>${chips('strong',MAJOR.map(m=>[m,MUS[m]]))}</div>
+ <button class="btn pri full" data-act="saveprof">${S.program?'Desar perfil':'Desar i generar rutina'}</button>${S.program?'<div style="height:10px"></div><button class="btn full" data-act="saveregen">Desar i generar rutina nova</button>':''}</div>
+ <h2>Com s'ajusta la rutina</h2><div class="card muted" style="font-size:14.5px">
+ <p><b style="color:var(--t)">Cada objectiu canvia la rutina:</b> divisió i exercicis, sèries per múscul, rangs de repeticions, descansos i cardio. Atlètic estètic prioritza esquena, espatlles i pit; força es basa en els 4 grans aixecaments amb 3–5 reps; híbrid inclou trineu, transports i potència.</p>
+ <p><b style="color:var(--t)">Volum:</b> sèries setmanals per múscul segons experiència i objectiu, +20 % als punts febles. Més volum dona més hipertròfia, amb rendiments decreixents.</p>
+ <p><b style="color:var(--t)">Freqüència:</b> cada grup muscular, 2 cops per setmana: dona més hipertròfia que 1 a igualtat de volum.</p>
+ <p><b style="color:var(--t)">Ordre:</b> els punts febles van al principi. La força augmenta més en els exercicis que es fan primer; la hipertròfia és similar sigui quin sigui l'ordre.</p>
+ <p><b style="color:var(--t)">Esforç i càrrega:</b> RIR 3 → 1 al llarg del mesocicle. La hipertròfia és similar amb càrregues diferents si t'acostes a la fallada; la força millora més amb càrregues altes.</p>
+ <p><b style="color:var(--t)">Sobrecàrrega progressiva:</b> doble progressió. Quan arribes al màxim del rang a totes les sèries amb el RIR objectiu, l'app suggereix pujar pes.</p>
+ <p><b style="color:var(--t)">Descàrrega:</b> 1 setmana cada 4–6, amb la meitat de sèries i RIR 4+. Es basa en consens d'entrenadors; l'evidència experimental encara és limitada.</p>
+ <p style="margin:0"><b style="color:var(--t)">Cardio:</b> combinar-lo amb la força no frena la hipertròfia ni la força màxima, però sí la força explosiva si es fa a la mateixa sessió. Si coincideixen, primer la força.</p></div>
+ <details class="card"><summary class="ct">Referències (PubMed)</summary>${REFS.map(r=>`<p class="ref"><a href="${r[1]}" target="_blank" rel="noopener">${esc(r[0])}</a></p>`).join('')}</details>
+ <h2>Dades</h2><div class="card"><p class="muted" style="margin-top:0">Les dades es guarden només en aquest mòbil, dins l'app. Desa una còpia a Fitxers o iCloud de tant en tant${S.lastBackup?` (última: ${fD(S.lastBackup)})`:''}.</p><div class="grid2"><button class="btn" data-act="export">Desar còpia</button><button class="btn" data-act="import">Importar</button></div><div style="height:10px"></div><div class="grid2"><button class="btn" data-act="demo">Dades d'exemple</button><button class="btn red" data-act="reset">Esborrar-ho tot</button></div></div>`;
+ $('#p-goal').addEventListener('change',e=>{$('#gdesc').textContent=GOALS[e.target.value].d})}
+const REFS=[
+['Schoenfeld BJ et al. Dose-response relationship between weekly resistance training volume and increases in muscle mass. J Sports Sci. 2017.','https://pubmed.ncbi.nlm.nih.gov/?term=Schoenfeld+dose-response+weekly+resistance+training+volume+muscle+mass+2017'],
+['Pelland J et al. The resistance training dose-response: meta-regressions on weekly volume and frequency. SportRxiv 2024 (preprint).','https://sportrxiv.org/index.php/server/preprint/view/460'],
+['Schoenfeld BJ et al. Effects of resistance training frequency on measures of muscle hypertrophy. Sports Med. 2016.','https://pubmed.ncbi.nlm.nih.gov/27102172/'],
+['Nunes JP et al. What influence does resistance exercise order have on muscular strength gains and muscle hypertrophy? Eur J Sport Sci. 2021.','https://pubmed.ncbi.nlm.nih.gov/32077380/'],
+['Lopez P et al. Resistance training load effects on muscle hypertrophy and strength gain: network meta-analysis. Med Sci Sports Exerc. 2021.','https://pmc.ncbi.nlm.nih.gov/articles/PMC8126497/'],
+['Refalo MC et al. Influence of resistance training proximity-to-failure on skeletal muscle hypertrophy. Sports Med. 2023.','https://pubmed.ncbi.nlm.nih.gov/36334240/'],
+['Robinson ZP et al. Exploring the dose-response relationship between estimated proximity to failure, strength gain and hypertrophy. Sports Med. 2024.','https://pubmed.ncbi.nlm.nih.gov/?term=Robinson+proximity+to+failure+dose-response+meta-regressions+2024'],
+['Schoenfeld BJ et al. Longer interset rest periods enhance muscle strength and hypertrophy in resistance-trained men. J Strength Cond Res. 2016.','https://pubmed.ncbi.nlm.nih.gov/26605807/'],
+['Bell L et al. Integrating deloading into strength and physique sports training programmes: Delphi consensus. Sports Med Open. 2023.','https://pmc.ncbi.nlm.nih.gov/articles/PMC10511399/'],
+['Coleman M et al. Gaining more from doing less? Effects of a one-week deload period. PeerJ. 2024.','https://pmc.ncbi.nlm.nih.gov/articles/PMC10809978/'],
+['Wilson JM et al. Concurrent training: a meta-analysis examining interference of aerobic and resistance exercises. J Strength Cond Res. 2012.','https://pubmed.ncbi.nlm.nih.gov/22002517/'],
+['Schumann M et al. Compatibility of concurrent aerobic and strength training for skeletal muscle size and function. Sports Med. 2022.','https://pubmed.ncbi.nlm.nih.gov/34757594/'],
+['Eddens L et al. The role of intra-session exercise sequence in the interference effect. Sports Med. 2018.','https://pubmed.ncbi.nlm.nih.gov/28917030/'],
+['Huiberts RO et al. Concurrent strength and endurance training: impact of sex and training status. Sports Med. 2024.','https://pubmed.ncbi.nlm.nih.gov/37847373/'],
+['Foster C et al. A new approach to monitoring exercise training (session RPE). J Strength Cond Res. 2001.','https://pubmed.ncbi.nlm.nih.gov/?term=Foster+new+approach+to+monitoring+exercise+training+2001'],
+['Bull FC et al. WHO 2020 guidelines on physical activity and sedentary behaviour. Br J Sports Med. 2020.','https://pubmed.ncbi.nlm.nih.gov/33239350/']];
+
+/* ---------- Workout ---------- */
+function mkEx(it,mi){const sg=suggest(it,mi);const n=mi&&mi.deload?Math.ceil(it.sets/2):it.sets;return{ex:it.ex,rmin:it.rmin,rmax:it.rmax,rir:mi?mi.rir:2,rest:it.rest,sug:sg,sets:Array.from({length:n},()=>({kg:sg.kg!=null?String(sg.kg).replace('.',','):'',reps:'',rir:'',done:false}))}}
+function defItem(id,goal){const e=EX[id];goal=goal||(S.program?S.program.goal:(S.profile||DEFPROF).goal);const [a,b,r]=schemeFor(goal,e,false);return{ex:id,sets:3,rmin:a,rmax:b,rest:r}}
+function startWO(di){if(S.active){openWO();return}const mi=mesoInfo();const d=di!==''&&di!=null&&S.program?S.program.days[+di]:null;
+ S.active={id:uid(),date:today(),start:Date.now(),dayIdx:d?+di:null,name:d?d.name:'Entrenament lliure',exs:d?d.items.map(it=>mkEx(it,mi)):[]};save();closeSheet();openWO()}
+function openWO(){$('#wo').hidden=false;document.body.style.overflow='hidden';rWO()}
+function closeWO(){$('#wo').hidden=true;document.body.style.overflow='';render()}
+function rWO(){const A=S.active;if(!A)return;const mi=mesoInfo();const box=$('#wo .in'),sc=$('#wo').scrollTop;
+ let h=`<div class="wohd"><button class="btn sm" data-act="cancelwo">Cancel·la</button><span class="elapsed num" id="elap">${hms((Date.now()-A.start)/1000)}</span><button class="btn sm pri" data-act="finish">Acaba</button></div>
+ <div class="sub" style="margin-top:6px">${mi?(mi.deload?'Setmana de descàrrega':`Setmana ${mi.w+1} · RIR objectiu ${mi.rir}`):''}</div><h1 style="font-size:28px">${esc(A.name)}</h1>`;
+ A.exs.forEach((x,xi)=>{const e=EX[x.ex]||{n:x.ex};const lp=lastPerf(x.ex);const pv=lp?lp.sets:[];
+  h+=`<div class="exc"><div class="row"><button class="exn sp" data-act="exopt" data-x="${xi}">${esc(e.n)}</button></div>
+  <div class="muted num" style="font-size:13px">${x.sets.length} × ${x.rmin}–${x.rmax} reps · RIR ${x.rir} · descans ${mmss(x.rest)}</div>
+  ${x.sug?`<div class="sug ${x.sug.dl?'dl':''}">${x.sug.kg!=null?`<b>${n1(x.sug.kg)} kg × ${x.sug.reps}</b> · `:''}${esc(x.sug.txt)}</div>`:''}
+  <div class="shd"><span>#</span><span>Anterior</span><span style="text-align:center">kg</span><span style="text-align:center">Reps</span><span style="text-align:center">RIR</span><span></span></div>
+  ${x.sets.map((s,si)=>`<div class="srow ${s.done?'done':''}"><span class="sn">${si+1}</span><span class="prev num">${pv[si]?n1(num(pv[si].kg))+'×'+pv[si].reps:'—'}</span><input class="num" aria-label="kg" inputmode="decimal" data-x="${xi}" data-s="${si}" data-f="kg" value="${esc(s.kg)}" placeholder="${x.sug&&x.sug.kg!=null?n1(x.sug.kg):'kg'}"><input class="num" aria-label="Repeticions" inputmode="numeric" data-x="${xi}" data-s="${si}" data-f="reps" value="${esc(s.reps)}" placeholder="${x.sug?x.sug.reps:''}"><select aria-label="RIR" data-x="${xi}" data-s="${si}" data-f="rir"><option value="">${x.rir}</option>${[0,1,2,3,4,5].map(r=>`<option value="${r}" ${String(s.rir)===String(r)?'selected':''}>${r}</option>`).join('')}</select><button class="chk" data-act="chk" data-x="${xi}" data-s="${si}" aria-label="Sèrie feta"><svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>`).join('')}
+  <div class="row" style="margin-top:8px"><button class="btn sm" data-act="addset" data-x="${xi}">+ Sèrie</button>${x.sets.length>1?`<button class="btn sm" data-act="rmset" data-x="${xi}">− Sèrie</button>`:''}</div></div>`});
+ h+=`<button class="btn full" data-act="addex">+ Afegir exercici</button>`;
+ box.innerHTML=h;$('#wo').scrollTop=sc}
+function finishWO(){const A=S.active;const exs=A.exs.map(x=>({ex:x.ex,rmin:x.rmin,rmax:x.rmax,rir:x.rir,rest:x.rest,sets:x.sets.filter(s=>s.done)})).filter(x=>x.sets.length);
+ if(!exs.length){S.active=null;save();closeWO();closeSheet();toast('Entrenament descartat (cap sèrie feta)');return}
+ const prs=[];exs.forEach(x=>{const prev=bestE1(x.ex);const e=EX[x.ex];const b=Math.max(...x.sets.map(s=>e1(effKg(e,s.kg),+s.reps,s.rir)));if(prev&&b>prev*1.001)prs.push([e?e.n:x.ex,b])});
+ const w={id:A.id,date:A.date,dayIdx:A.dayIdx,name:A.name,start:A.start,end:Date.now(),exs};S.workouts.push(w);S.workouts.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.start-b.start);S.active=null;T=null;save();closeWO();
+ const sets=exs.reduce((a,x)=>a+x.sets.length,0),vol=exs.reduce((a,x)=>a+x.sets.reduce((b,s)=>b+effKg(EX[x.ex],s.kg)*(+s.reps||0),0),0);
+ sheet(`<h3>Entrenament completat</h3><div class="grid2" style="margin-bottom:12px"><div class="card" style="background:var(--c2);margin:0"><div class="muted">Durada</div><div class="big num" style="color:var(--grn)">${n0((w.end-w.start)/6e4)}<span class="unit">min</span></div></div><div class="card" style="background:var(--c2);margin:0"><div class="muted">Sèries</div><div class="big num" style="color:var(--grn)">${sets}</div></div></div><div class="card" style="background:var(--c2)"><div class="muted">Volum de càrrega</div><div class="big num">${kfmt(vol)}<span class="unit">kg</span></div></div>${prs.length?`<div class="card" style="background:var(--c2)"><p class="ct" style="color:var(--org)">Rècords de força estimada</p>${prs.map(p=>`<div class="muted">${esc(p[0])}: <b style="color:var(--t)">${n1(p[1])} kg</b> e1RM</div>`).join('')}</div>`:''}<button class="btn pri full" data-act="close">Fet</button>`)}
+
+/* rest timer */
+let T=null;
+function rest(sec){T={end:Date.now()+sec*1000};tick()}
+function tick(){const p=$('#pill');if(S&&S.active&&!$('#wo').hidden){const el=$('#elap');if(el)el.textContent=hms((Date.now()-S.active.start)/1000)}
+ if(!T){p.hidden=true;return}const left=(T.end-Date.now())/1000;
+ if(left<=0){if(!T.fin){T.fin=1;try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}p.innerHTML=`<span style="color:var(--grn)">Descans acabat</span><button class="btn sm" data-act="rstop">D'acord</button>`;setTimeout(()=>{if(T&&T.fin){T=null;tick()}},4000)}p.hidden=false;return}
+ p.hidden=false;p.innerHTML=`<span class="muted" style="font-size:13px">Descans</span><span class="t num">${mmss(left)}</span><button class="btn sm" data-act="radd">+15 s</button><button class="btn sm" data-act="rstop" aria-label="Atura">✕</button>`}
+setInterval(tick,500);
+
+/* pickers */
+let pickCb=null,pickQ='',pickM='';
+function picker(cb,m){pickCb=cb;pickQ='';pickM=m||'';sheet(`<h3>Tria un exercici</h3><input id="pq" type="search" placeholder="Cerca" style="margin-bottom:10px"><div class="chips" id="pm" style="margin-bottom:8px"></div><div class="list" id="pl"></div><div style="height:10px"></div><button class="btn full" data-act="newex">Crear exercici personalitzat</button>`,s=>{s.querySelector('#pq').addEventListener('input',e=>{pickQ=e.target.value;pickList()});pickList()})}
+function pickList(){const q=slug(pickQ);$('#pm').innerHTML=`<button class="chip ${pickM?'':'on'}" data-act="pickm" data-m="">Tots</button>`+Object.keys(MUS).map(m=>`<button class="chip ${pickM===m?'on':''}" data-act="pickm" data-m="${m}">${MUS[m]}</button>`).join('');
+ const L=EXL.filter(e=>(!pickM||e.m===pickM)&&(!q||e.id.includes(q)));$('#pl').innerHTML=L.map(e=>`<button class="it" style="width:100%;text-align:left" data-act="pick" data-e="${e.id}"><div class="sp"><div style="font-weight:600">${esc(e.n)}</div><div class="muted">${MUS[e.m]} · ${EQ[e.e]||''}</div></div></button>`).join('')||'<div class="empty">Cap resultat</div>'}
+
+function cardioSheet(date0){let type='run';const f=()=>`<h3>Afegir cardio</h3><div class="chips" style="margin-bottom:12px">${Object.keys(CT).map(k=>`<button class="chip ${k===type?'on':''}" data-ct="${k}">${CT[k][0]}</button>`).join('')}</div>
+ <div class="fx"><div class="fld"><label for="c-date">Data</label><input id="c-date" type="date" value="${date0||today()}"></div><div class="fld"><label for="c-min">Durada (min)</label><input id="c-min" inputmode="decimal"></div>
+ <div class="fld"><label for="c-km">${type==='swim'?'Distància (m)':'Distància (km)'}</label><input id="c-km" inputmode="decimal"></div><div class="fld"><label for="c-hr">FC mitjana (bpm)</label><input id="c-hr" inputmode="numeric"></div></div>
+ <div class="fld"><label for="c-rpe">Esforç percebut (RPE 1–10): <b id="rpev">6</b></label><input id="c-rpe" type="range" min="1" max="10" value="6" style="padding:0;background:none"></div>
+ ${type==='hyrox'?`<p class="ct" style="font-size:15px">Estacions (mm:ss)</p><div class="fx">${HY.map((n,i)=>`<div class="fld"><label for="h${i}">${n}</label><input id="h${i}" placeholder="0:00" inputmode="numeric"></div>`).join('')}<div class="fld"><label for="h-run">Curses 8 × 1 km</label><input id="h-run" placeholder="0:00"></div><div class="fld"><label for="h-rox">Roxzone (transicions)</label><input id="h-rox" placeholder="0:00"></div></div>`:''}
+ <div class="fld"><label for="c-notes">Notes</label><input id="c-notes" placeholder="Opcional"></div><button class="btn pri full" id="csave">Desar</button>`;
+ const mount=s=>{s.querySelectorAll('[data-ct]').forEach(b=>b.onclick=()=>{const dv=s.querySelector('#c-date').value;type=b.dataset.ct;date0=dv;s.innerHTML='<div class="grab"></div>'+f();mount(s)});
+  const r=s.querySelector('#c-rpe');r.oninput=()=>s.querySelector('#rpev').textContent=r.value;
+  s.querySelector('#csave').onclick=()=>{const g=id=>(s.querySelector(id)||{}).value||'';let km=num(g('#c-km'));if(type==='swim')km=km/1000;
+   const c={id:uid(),ts:Date.now(),date:g('#c-date')||today(),type,min:num(g('#c-min')),km,hr:g('#c-hr'),rpe:+g('#c-rpe'),notes:g('#c-notes')};
+   if(type==='hyrox'){c.st=HY.map((_,i)=>g('#h'+i));const tot=c.st.reduce((a,v)=>a+parseT(v),0)+parseT(g('#h-run'))+parseT(g('#h-rox'));c.run=g('#h-run');c.rox=g('#h-rox');c.total=tot;if(!c.min&&tot)c.min=Math.round(tot/60)}
+   if(!c.min){toast('Indica la durada');return}S.cardio.push(c);save();closeSheet();render();toast('Cardio desat')}};
+ sheet(f(),mount)}
+
+function exInfo(id){const e=EX[id];const ses=[];S.workouts.forEach(w=>w.exs.forEach(x=>{if(x.ex===id){const d=x.sets.filter(s=>s.done);if(d.length)ses.push({date:w.date,sets:d,b:Math.max(...d.map(s=>e1(effKg(e,s.kg),+s.reps,s.rir)))})}}));
+ const last=ses.slice(-12);sheet(`<h3>${esc(e.n)}</h3><p class="muted" style="margin-top:-6px">${MUS[e.m]}${e.sec.length?' (+ '+e.sec.map(m=>MUS[m]).join(', ')+')':''} · ${EQ[e.e]} · ${e.t==='c'?'multiarticular':'monoarticular'}</p>
+ ${ses.length?`<div class="grid2" style="margin-bottom:12px"><div class="card" style="background:var(--c2);margin:0"><div class="muted">Millor e1RM</div><div class="big num" style="color:var(--red)">${n1(Math.max(...ses.map(s=>s.b)))}<span class="unit">kg</span></div></div><div class="card" style="background:var(--c2);margin:0"><div class="muted">Sessions</div><div class="big num">${ses.length}</div></div></div><div class="fig" id="ch-ex"></div><div class="list" style="margin-top:8px">${ses.slice(-6).reverse().map(s=>`<div class="it"><span class="muted" style="width:64px">${fD(s.date)}</span><span class="num sp">${s.sets.map(x=>n1(num(x.kg))+'×'+x.reps).join(' · ')}</span></div>`).join('')}</div>`:'<p class="muted">Encara no hi ha registres d\'aquest exercici.</p>'}<button class="btn full" data-act="close" style="margin-top:10px">Tanca</button>`,
+ s=>{const c=s.querySelector('#ch-ex');if(c)setTimeout(()=>chart(c,{type:'line',vals:last.map(x=>x.b),labels:last.map(x=>fD(x.date).replace(/\.$/,'')),color:'var(--red)'}),260)})}
+
+function itemSheet(di,ii){const it=S.program.days[di].items[ii];const e=EX[it.ex];const st={...it};const c0=curWeight(it.ex);let bk=c0?String(c0.kg).replace('.',','):'',br=c0?String(c0.reps):'';
+ const plan=()=>{const r=+br;return projTable(st,r>0&&bk!==''?projection(st,{kg:num(bk),reps:r}):null,e)};
+ const f=()=>`<h3>${esc(e.n)}</h3><div class="card" style="background:var(--c2)"><p class="ct" style="font-size:15px">Pes que fas ara</p><div class="fx"><div class="fld" style="margin:0"><label for="bk">${e.e==='c'?'Llast (kg)':'Pes (kg)'}</label><input id="bk" class="num" inputmode="decimal" value="${esc(bk)}" style="background:var(--c3)"></div><div class="fld" style="margin:0"><label for="br">Repeticions</label><input id="br" class="num" inputmode="numeric" value="${esc(br)}" style="background:var(--c3)"></div></div>${c0&&c0.src==='log'?`<p class="muted" style="font-size:12.5px;margin:8px 0 0">Del teu últim registre (${fD(c0.date)}). Canvia-ho si ara fas una altra cosa.</p>`:''}</div><p class="ct" style="font-size:15px">Pla de sobrecàrrega progressiva</p><div id="plan">${plan()}</div><div class="fld"><label>Sèries per sessió</label><div class="stepper"><button data-k="sets" data-v="-1">−</button><b class="num">${st.sets}</b><button data-k="sets" data-v="1">+</button></div></div>
+ <div class="fx"><div class="fld"><label>Reps mínimes</label><div class="stepper"><button data-k="rmin" data-v="-1">−</button><b class="num">${st.rmin}</b><button data-k="rmin" data-v="1">+</button></div></div><div class="fld"><label>Reps màximes</label><div class="stepper"><button data-k="rmax" data-v="-1">−</button><b class="num">${st.rmax}</b><button data-k="rmax" data-v="1">+</button></div></div></div>
+ <div class="fld"><label>Descans</label><div class="stepper"><button data-k="rest" data-v="-15">−</button><b class="num" style="min-width:60px">${mmss(st.rest)}</b><button data-k="rest" data-v="15">+</button></div></div>
+ <button class="btn pri full" id="isave">Desar</button><div style="height:10px"></div><div class="grid2"><button class="btn" id="iswap">Substituir</button><button class="btn" id="iup">Pujar a la llista</button></div><div style="height:10px"></div><button class="btn full red" id="idel">Eliminar de la rutina</button>`;
+ const mount=s=>{s.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;st[k]=clamp(st[k]+ +b.dataset.v,k==='rest'?30:1,k==='rest'?600:k==='sets'?10:50);if(st.rmin>st.rmax)st.rmax=st.rmin;const y=s.scrollTop;s.innerHTML='<div class="grab"></div>'+f();mount(s);s.scrollTop=y});
+  s.querySelector('#bk').oninput=ev=>{bk=ev.target.value;s.querySelector('#plan').innerHTML=plan()};s.querySelector('#br').oninput=ev=>{br=ev.target.value;s.querySelector('#plan').innerHTML=plan()};
+  s.querySelector('#isave').onclick=()=>{Object.assign(it,st);if(bk!==''&&br!=='')setBaseline(it.ex,bk,br);save();closeSheet();render()};
+  s.querySelector('#idel').onclick=()=>{S.program.days[di].items.splice(ii,1);save();closeSheet();render()};
+  s.querySelector('#iup').onclick=()=>{if(ii>0){const a=S.program.days[di].items;[a[ii-1],a[ii]]=[a[ii],a[ii-1]];save()}closeSheet();render()};
+  s.querySelector('#iswap').onclick=()=>picker(id=>{it.ex=id;save();closeSheet();render()},e.m)};
+ sheet(f(),mount)}
+function newRoutineSheet(){const p=S.profile||DEFPROF;let wd=[...p.wd];const f=()=>`<h3>Crear rutina pròpia</h3><div class="fld"><label for="nr-n">Nom</label><input id="nr-n" value="La meva rutina"></div><div class="fld"><label>Dies d'entrenament</label><div class="chips wrap">${DW.map((d,i)=>`<button class="chip ${wd.includes(i)?'on':''}" data-w="${i}">${d}</button>`).join('')}</div></div><p class="muted" style="font-size:14px">Es crearà un dia buit per a cada dia triat. Afegeix-hi exercicis i després prem «Analitzar»: revisaré el volum, la freqüència, l'ordre i la durada segons el teu objectiu i et proposaré millores.</p><button class="btn pri full" id="nr-ok">Crear</button>`;
+ const mount=s=>{s.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{const v=+b.dataset.w,nm=s.querySelector('#nr-n').value;wd=wd.includes(v)?wd.filter(x=>x!==v):[...wd,v].sort();s.innerHTML='<div class="grab"></div>'+f();s.querySelector('#nr-n').value=nm;mount(s)});
+  s.querySelector('#nr-ok').onclick=()=>{if(!wd.length){toast('Tria almenys un dia');return}const P={id:uid(),name:s.querySelector('#nr-n').value.trim()||'La meva rutina',goal:p.goal,level:p.level,meso:{beg:6,int:5,adv:4}[p.level]||5,start:monday(today()),custom:true,days:wd.map((w,i)=>({name:'Dia '+(i+1),wd:w,items:[]})),cardio:(GOALS[p.goal]||GOALS.aes).cardio.map(c=>c.slice())};
+   if(S.program)S.routines.unshift(S.program);S.program=P;save();closeSheet();planSeg='plan';go('plan');toast('Rutina creada: afegeix-hi exercicis')}};
+ sheet(f(),mount)}
+function myRoutines(){const P=S.program;sheet(`<h3>Les meves rutines</h3><div class="card" style="background:var(--c2)"><div class="muted" style="font-weight:600">Activa</div><div style="font-weight:700">${esc(P.name)}</div></div>${S.routines.length?`<div class="list">${S.routines.map((r,i)=>`<div class="it"><div class="sp"><div style="font-weight:600">${esc(r.name)}</div><div class="muted">${r.custom?'Pròpia':'Generada'} · ${r.days.length} dies · ${esc(GOALS[r.goal]?.n||'')}</div></div><button class="btn sm pri" data-act="actr" data-i="${i}">Activar</button><button class="btn sm red" data-act="delr" data-i="${i}" aria-label="Eliminar">✕</button></div>`).join('')}</div>`:'<p class="muted">No tens cap altra rutina desada.</p>'}<div style="height:10px"></div><button class="btn full" data-act="close">Tanca</button>`)}
+function dayOpt(di){const d=S.program.days[di];sheet(`<h3>${esc(d.name)}</h3><div class="fld"><label for="dn">Nom</label><input id="dn" value="${esc(d.name)}"></div><div class="fld"><label>Dia de la setmana</label><div class="chips wrap">${DW.map((x,i)=>`<button class="chip ${d.wd===i?'on':''}" data-w="${i}">${x}</button>`).join('')}</div></div><button class="btn pri full" id="dok">Desar</button><div style="height:10px"></div><button class="btn full red" id="ddel">Eliminar aquest dia</button>`,s=>{let w=d.wd;s.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{w=+b.dataset.w;s.querySelectorAll('[data-w]').forEach(x=>x.classList.toggle('on',+x.dataset.w===w))});
+ s.querySelector('#dok').onclick=()=>{const o=S.program.days.find((x,i)=>i!==di&&x.wd===w);if(o)o.wd=d.wd;d.wd=w;d.name=s.querySelector('#dn').value.trim()||d.name;save();closeSheet();render()};
+ s.querySelector('#ddel').onclick=()=>{S.program.days.splice(di,1);save();closeSheet();render()}})}
+
+/* ---------- Demo data ---------- */
+function baseKg(e){const low=LOWER.includes(e.m);return{b:e.t==='c'?(low?100:65):32,m:e.t==='c'?28:14,q:e.t==='c'?(low?160:65):(low?55:45),p:e.t==='c'?60:22,s:low?90:60,c:0,k:24,d:15,a:40}[e.e]}
+function demo(){if(!S.profile)S.profile=JSON.parse(JSON.stringify(DEFPROF));
+ S.program=genProgram(S.profile);const start=addD(monday(today()),-21);S.program.start=start;S.routines=[];S.workouts=[];S.cardio=[];S.active=null;
+ for(let wk=0;wk<4;wk++){const mi=mesoInfo(addD(start,wk*7));
+  S.program.days.forEach((d,di)=>{const date=addD(start,wk*7+d.wd);if(date>today()||(wk===2&&di===3))return;
+   const exs=d.items.map((it,k)=>{const e=EX[it.ex];const kg=Math.round(baseKg(e)*(1+.03*wk)*2)/2;const n=mi.deload?Math.ceil(it.sets/2):it.sets;
+    return{ex:it.ex,rmin:it.rmin,rmax:it.rmax,rir:mi.rir,rest:it.rest,sets:Array.from({length:n},(_,i)=>({kg:e.e==='c'?0:kg,reps:clamp(it.rmax-i-(k%3===0&&wk===3?3:1),it.rmin,it.rmax),rir:clamp(mi.rir+(i===0?1:0)-(wk===3&&k===1?2:0),0,5),done:true}))}});
+   const st=pd(date).getTime()+(18+di%2)*36e5;S.workouts.push({id:uid(),date,dayIdx:di,name:d.name,start:st,end:st+(62+wk*2+di*2)*6e4,exs})});
+  [[2,'swim',35,1.5+wk*.1,138,5],[4,'run',38-wk,6.4+wk*.2,150,6],[5,wk%2?'hyrox':'run',wk%2?82:55,wk%2?0:9.5,wk%2?168:146,wk%2?8:6]].forEach(([o,type,min,km,hr,rpe])=>{const date=addD(start,wk*7+o);if(date>today())return;const c={id:uid(),ts:pd(date).getTime(),date,type,min,km,hr:String(hr),rpe,notes:''};
+   if(type==='hyrox'){c.st=['4:35','3:10','4:45','5:20','4:30','2:05','4:40','6:10'];c.run='38:30';c.rox='6:50';c.total=c.st.reduce((a,v)=>a+parseT(v),0)+parseT(c.run)+parseT(c.rox);c.min=Math.round(c.total/60);c.km=8}
+   S.cardio.push(c)})}
+ save();progWeek=null;draft=null;toast("Dades d'exemple carregades");go('home')}
+
+/* ---------- Events ---------- */
+let lastAudit=null;
+const ACT={
+ tab:a=>go(a.dataset.v),close:()=>closeSheet(),cbok:()=>{const c=sheetCb;sheetCb=null;closeSheet();c&&c()},
+ demo:()=>{if(S.workouts.length||S.cardio.length)confirmS("Substituir les teves dades per dades d'exemple?",'Substitueix',demo);else demo()},
+ weekly:()=>{progWeek=null;go('prog')},
+ wk:a=>{progWeek=addD(progWeek||monday(today()),+a.dataset.n);rProg()},
+ mon:a=>{const d=pd(calMonth);d.setMonth(d.getMonth()+ +a.dataset.n);calMonth=ds(d);rCal()},calday:a=>calDay(a.dataset.d),
+ seg:a=>{planSeg=a.dataset.s;rPlan()},libm:a=>{libM=a.dataset.m;rPlan()},exinfo:a=>exInfo(a.dataset.e),
+ start:a=>startWO(a.dataset.d),openwo:()=>openWO(),cardio:a=>cardioSheet(a.dataset.date),
+ edititem:a=>itemSheet(+a.dataset.d,+a.dataset.i),
+ additem:a=>picker(id=>{S.program.days[+a.dataset.d].items.push(defItem(id));save();closeSheet();render()}),
+ addday:()=>{const used=S.program.days.map(d=>d.wd);const w=[0,1,2,3,4,5,6].find(x=>!used.includes(x));if(w==null){toast('Ja tens els 7 dies ocupats');return}S.program.days.push({name:'Dia '+(S.program.days.length+1),wd:w,items:[]});save();render()},
+ dayopt:a=>dayOpt(+a.dataset.d),
+ rename:()=>sheet(`<h3>Nom de la rutina</h3><input id="rn" value="${esc(S.program.name)}"><div style="height:10px"></div><button class="btn pri full" id="rnok">Desar</button>`,s=>{s.querySelector('#rnok').onclick=()=>{S.program.name=s.querySelector('#rn').value.trim()||S.program.name;save();closeSheet();render()}}),
+ audit:()=>auditSheet(),weights:()=>weightsSheet(),
+ fix:a=>{const A=audit(S.program);const o=A.out[+a.dataset.i];if(o&&o[2]){applyFix(S.program,o[2]);save();render();auditSheet();toast('Millora aplicada')}},
+ fixall:()=>{let g=0;while(g++<6){const fx=audit(S.program).out.filter(o=>o[2]);if(!fx.length)break;fx.forEach(o=>applyFix(S.program,o[2]))}save();render();auditSheet();toast('Millores aplicades')},
+ newr:()=>newRoutineSheet(),myr:()=>myRoutines(),
+ actr:a=>{const i=+a.dataset.i,r=S.routines.splice(i,1)[0];S.routines.unshift(S.program);r.start=monday(today());S.program=r;save();closeSheet();render();toast('Rutina activada')},
+ delr:a=>{const i=+a.dataset.i;confirmS(`Eliminar «${S.routines[i].name}»?`,'Elimina',()=>{S.routines.splice(i,1);save();render()})},
+ regen:()=>{const p=S.profile||DEFPROF;if(!S.profile)S.profile=JSON.parse(JSON.stringify(DEFPROF));const run=()=>{if(S.program&&S.program.custom)S.routines.unshift(S.program);S.program=genProgram(S.profile);save();toast('Rutina nova generada');planSeg='plan';go('plan')};if(S.program)confirmS(`Generar una rutina nova per a «${GOALS[p.goal].n}» (${p.wd.length} dies)? ${S.program.custom?'La teva rutina pròpia es desarà a «Les meves rutines».':'Substituirà la rutina generada actual.'}`,'Genera',run);else run()},
+ ptog:a=>{readForm();const k=a.dataset.k,v=k==='wd'?+a.dataset.v:a.dataset.v;let L=draft[k];L=L.map(String).includes(String(v))?L.filter(x=>String(x)!==String(v)):[...L,v];if(k==='wd')L.sort((x,y)=>x-y);draft[k]=L;if(k==='weak')draft.strong=draft.strong.filter(x=>!L.includes(x));if(k==='strong')draft.weak=draft.weak.filter(x=>!L.includes(x));const y=window.scrollY;rMe();window.scrollTo(0,y)},
+ saveprof:()=>{if(!commitProfile())return;if(!S.program){S.program=genProgram(S.profile);save();toast('Rutina generada');go('plan')}else{save();toast('Perfil desat');render()}},
+ saveregen:()=>{if(!commitProfile())return;save();ACT.regen()},
+ chk:a=>{const x=S.active.exs[+a.dataset.x],s=x.sets[+a.dataset.s];s.done=!s.done;if(s.done){if(s.kg===''&&x.sug&&x.sug.kg!=null)s.kg=String(x.sug.kg).replace('.',',');if(s.reps==='')s.reps=x.sug?x.sug.reps:x.rmin;if(s.kg==='')s.kg=0;rest(x.rest)}save();rWO()},
+ addset:a=>{const x=S.active.exs[+a.dataset.x];const l=x.sets[x.sets.length-1]||{};x.sets.push({kg:l.kg??'',reps:'',rir:'',done:false});save();rWO()},
+ rmset:a=>{const x=S.active.exs[+a.dataset.x];x.sets.pop();save();rWO()},
+ addex:()=>picker(id=>{S.active.exs.push(mkEx(defItem(id),mesoInfo()));save();closeSheet();rWO();setTimeout(()=>{const w=$('#wo');w.scrollTop=w.scrollHeight},50)}),
+ exopt:a=>{const xi=+a.dataset.x,x=S.active.exs[xi];sheet(`<h3>${esc(EX[x.ex]?.n)}</h3><button class="btn full" data-act="exinfo" data-e="${x.ex}">Historial</button><div style="height:10px"></div><button class="btn full" id="xswap">Substituir exercici</button><div style="height:10px"></div><button class="btn full red" id="xdel">Treure de la sessió</button>`,s=>{s.querySelector('#xswap').onclick=()=>picker(id=>{const it={...defItem(id),sets:x.sets.length,rmin:x.rmin,rmax:x.rmax,rest:x.rest};S.active.exs[xi]=mkEx(it,mesoInfo());save();closeSheet();rWO()},EX[x.ex]?.m);s.querySelector('#xdel').onclick=()=>{S.active.exs.splice(xi,1);save();closeSheet();rWO()}})},
+ cancelwo:()=>confirmS("Descartar aquest entrenament?",'Descarta',()=>{S.active=null;T=null;save();closeWO()}),
+ finish:()=>{const n=S.active.exs.reduce((a,x)=>a+x.sets.filter(s=>s.done).length,0),t=S.active.exs.reduce((a,x)=>a+x.sets.length,0);if(n<t)confirmS(`Acabar amb ${n} de ${t} sèries fetes?`,'Acaba',finishWO);else finishWO()},
+ radd:()=>{if(T)T.end+=15000;tick()},rstop:()=>{T=null;tick()},
+ pick:a=>{const c=pickCb;pickCb=null;c&&c(a.dataset.e)},pickm:a=>{pickM=a.dataset.m;pickList()},
+ newex:()=>{const cb=pickCb;sheet(`<h3>Exercici personalitzat</h3><div class="fld"><label for="nx-n">Nom</label><input id="nx-n"></div><div class="fx"><div class="fld"><label for="nx-m">Múscul principal</label><select id="nx-m">${Object.entries(MUS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div><div class="fld"><label for="nx-e">Material</label><select id="nx-e">${Object.entries(EQ).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div><div class="fld"><label for="nx-t">Tipus</label><select id="nx-t"><option value="c">Multiarticular</option><option value="i">Monoarticular</option></select></div></div><button class="btn pri full" id="nxs">Crear</button>`,s=>{s.querySelector('#nxs').onclick=()=>{const n=s.querySelector('#nx-n').value.trim();if(!n){toast('Posa-hi un nom');return}let id=slug(n);if(EX[id])id+='-'+uid().slice(-3);const o={id,n,m:s.querySelector('#nx-m').value,e:s.querySelector('#nx-e').value,t:s.querySelector('#nx-t').value,sec:[]};EX[id]=o;EXL.push(o);S.custom.push(o);save();if(cb)cb(id);else{closeSheet();render()}}})},
+ delw:a=>confirmS('Eliminar aquesta sessió?','Elimina',()=>{S.workouts=S.workouts.filter(w=>w.id!==a.dataset.id);save();render()}),
+ delc:a=>confirmS('Eliminar aquesta activitat?','Elimina',()=>{S.cardio=S.cardio.filter(c=>c.id!==a.dataset.id);save();render()}),
+ export:()=>{const j=JSON.stringify({...S,active:null}),name='gymlog-copia-'+today()+'.json';S.lastBackup=today();save();
+  try{const fl=new File([j],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[fl]})){navigator.share({files:[fl],title:'Còpia Gym Log'}).then(()=>toast('Còpia desada')).catch(()=>{});return}}catch(e){}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([j],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('Còpia descarregada');return}catch(e){}
+  const show=()=>sheet(`<h3>Còpia de seguretat</h3><p class="muted">Selecciona i copia aquest text.</p><textarea rows="8" readonly>${esc(j)}</textarea><div style="height:10px"></div><button class="btn full" data-act="close">Tanca</button>`);try{navigator.clipboard.writeText(j).then(()=>toast('Còpia copiada al porta-retalls'),show)}catch(e){show()}},
+ import:()=>sheet(`<h3>Importar dades</h3><p class="muted">Tria el fitxer de còpia (.json) o enganxa'n el text. Substituirà les dades actuals.</p><input type="file" id="impf" accept="application/json,.json,text/plain" style="margin-bottom:10px"><textarea id="imp" rows="6" placeholder="…o enganxa aquí el text de la còpia"></textarea><div style="height:10px"></div><button class="btn pri full" id="impb">Importar</button>`,s=>{s.querySelector('#impf').onchange=ev=>{const fl=ev.target.files[0];if(!fl)return;const rd=new FileReader();rd.onload=()=>{s.querySelector('#imp').value=rd.result;toast('Fitxer carregat: prem Importar')};rd.readAsText(fl)};s.querySelector('#impb').onclick=()=>{try{const d=JSON.parse(s.querySelector('#imp').value);if(!d||!Array.isArray(d.workouts))throw 0;S=Object.assign(blank(),d);S.custom.forEach(o=>{if(!EX[o.id]){EX[o.id]=o;EXL.push(o)}});migrate();save();closeSheet();go('home');toast('Dades importades')}catch(e){toast('El text no és una còpia vàlida')}}}),
+ reset:()=>confirmS("Esborrar totes les dades? No es pot desfer.",'Esborra',()=>{S=blank();save();draft=null;go('home')})};
+function commitProfile(){readForm();const p=draft||JSON.parse(JSON.stringify(DEFPROF));if(!p.weight){toast('Indica el teu pes');return false}if(p.wd.length<2||p.wd.length>6){toast('Tria entre 2 i 6 dies');return false}S.profile=JSON.parse(JSON.stringify(p));return true}
+document.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(a&&ACT[a.dataset.act]){e.preventDefault();ACT[a.dataset.act](a,e);return}if(e.target.id==='sheet')closeSheet()});
+$('#wo').addEventListener('input',e=>{const t=e.target;if(!t.dataset.f||!S.active)return;S.active.exs[+t.dataset.x].sets[+t.dataset.s][t.dataset.f]=t.value;save()});
+$('#wo').addEventListener('change',e=>{const t=e.target;if(t.tagName==='SELECT'&&t.dataset.f&&S.active){S.active.exs[+t.dataset.x].sets[+t.dataset.s].rir=t.value;save()}});
+
+load();render();if(S.active)openWO();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();if(view==='home'&&!S.active)render()}});
+}
+</script>
+</body>
+</html>
