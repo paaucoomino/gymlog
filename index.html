@@ -136,6 +136,8 @@ details summary{cursor:pointer;list-style:none}details summary::-webkit-details-
 .empty{text-align:center;color:var(--t2);padding:28px 10px}
 .stepper{display:flex;align-items:center;gap:10px}.stepper button{width:44px;height:44px;border-radius:12px;background:var(--c2);font-size:22px;font-weight:600}
 .stepper b{min-width:30px;text-align:center;font-size:20px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seg button{font-size:13px}
 .chips.wrap{flex-wrap:wrap;overflow:visible}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .cw{text-align:center;font-size:11px;font-weight:700;color:var(--t2);text-transform:uppercase;padding-bottom:4px}
@@ -390,12 +392,12 @@ const BIG=new Set(['Esquat amb barra','Press banca amb barra','Pes mort convenci
 const KEY='gymlog.v1';
 const DEFPROF={sex:'h',age:'',height:192,weight:100,level:'int',goal:'aes',wd:[0,1,2,3,4],minutes:75,weak:['espatlles','esquena','pit'],strong:['biceps','triceps'],phase:'maint'};
 let S;
-function blank(){return{profile:null,program:null,routines:[],workouts:[],cardio:[],active:null,custom:[],baseline:{},body:[]}}
+function blank(){return{profile:null,program:null,routines:[],workouts:[],cardio:[],active:null,custom:[],baseline:{},body:[],wellness:[]}}
 function migrate(){const p=S.profile;if(p){if(!p.wd)p.wd=Array.from({length:clamp(+p.days||4,2,6)},(_,i)=>i);p.weak=p.weak||[];p.strong=p.strong||[]}
  const fix=P=>{if(!P)return;P.id=P.id||uid();P.days.forEach((d,i)=>{if(d.wd==null)d.wd=(p&&p.wd[i]!=null)?p.wd[i]:i});P.cardio=P.cardio||[]};
  fix(S.program);(S.routines||[]).forEach(fix)}
 function load(){let d=null;try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}
- S=Object.assign(blank(),d||{});S.baseline=S.baseline||{};S.body=S.body||[];S.custom.forEach(o=>{if(!EX[o.id]){EX[o.id]=o;EXL.push(o)}});migrate()}
+ S=Object.assign(blank(),d||{});S.baseline=S.baseline||{};S.body=S.body||[];S.wellness=S.wellness||[];S.custom.forEach(o=>{if(!EX[o.id]){EX[o.id]=o;EXL.push(o)}});migrate()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 /* ---------- Goals: each one has its own volume profile, rep scheme, exercise selection and cardio plan ---------- */
@@ -579,6 +581,7 @@ function analyze(ws){const D=weekData(ws),Pv=weekData(addD(ws,-7)),out=[],P=S.pr
  const leg=new Set(D.W.filter(w=>w.exs.some(x=>EX[x.ex]&&['quadriceps','isquios','glutis'].includes(EX[x.ex].m))).map(w=>w.date));
  if(D.C.some(c=>leg.has(c.date)))out.push(['info',"Has fet cardio i cames el mateix dia. No perjudica la força màxima ni la hipertròfia, però sí la força explosiva: si pots, separa-ho 3 h o més, i si no, fes primer la força."]);
  {const we=addD(ws,6),a=avgW(addD(ws,-1)),b=avgW(we<today()?we:today());const has=bodyL().some(x=>num(x.w)&&x.date>=ws&&x.date<=we);if(has&&a&&b){const r=(b/a-1)*100,ph=PHASES[p.phase||'maint'];const ok=r>=ph.lo-.15&&r<=ph.hi+.15;out.push([ok?'good':'mid',`Pes mitjà ${n1(b)} kg (${sgn(r)} % aquesta setmana). Objectiu de la fase «${ph.n}»: ${sgn(ph.lo)} a ${sgn(ph.hi)} % setmanal.`])}}
+ {const ww=wellWeek(ws),wp=wellWeek(addD(ws,-7)),b=wBaseline(addD(ws,-7));if(ww!=null){if(b&&wp!=null&&(ww-b.m)/b.sd<=-.75&&(wp-b.m)/b.sd<=-.75&&!(mi&&mi.deload))out.push(['bad',`Recuperació per sota del teu nivell habitual dues setmanes seguides (${n0(ww)}/100). Considera avançar la setmana de descàrrega.`]);else out.push([ww>=65?'good':'mid',`Recuperació mitjana: ${n0(ww)}/100${b?` (la teva mitjana: ${n0(b.m)})`:''}.`])}}
  if(mi){const nx=mesoInfo(addD(ws,7));if(mi.deload)out.push(['info','Setmana de descàrrega: l\'objectiu és recuperar, no batre marques.']);else if(nx&&nx.deload)out.push(['info','La setmana que ve toca descàrrega: meitat de sèries, mateixos pesos i RIR 4 o més.'])}
  return out}
 
@@ -715,8 +718,87 @@ function rReport(el,h){const p=S.profile||DEFPROF,R=report(repWeeks),ph=PHASES[p
  if(R.rows.length)x+=`<div class="card"><p class="ct">Cos: objectiu vs real</p>${tbl(['','Objectiu','Real',''],R.rows)}<p class="muted" style="font-size:12.5px;margin:0"><span style="color:var(--grn)">✓</span> assolit · <span style="color:var(--org)">≈</span> a prop · <span style="color:var(--red)">✗</span> no assolit. Objectius segons la fase «${esc(ph.n)}». Mitjanes de pes de 7 dies; el % de greix és una estimació (±3–4 punts), però la tendència és fiable si et mesures sempre igual.</p></div>`;
  if(R.sr.length)x+=`<div class="card"><p class="ct">Força: objectiu de la rutina vs real</p>${tbl(['Exercici','Objectiu e1RM','Real',''],R.sr)}<p class="muted" style="font-size:12.5px;margin:0">L'objectiu aplica la doble progressió de la rutina (+1 rep per setmana fins al màxim del rang, i llavors puja pes) des de la millor sèrie de les 2 primeres setmanes del període. El real és la millor sèrie de les 2 últimes.</p></div>`;
  else x+=`<div class="card muted">Per comparar la força calen entrenaments registrats a l'inici i al final del període.</div>`;
- x+=`<div class="card"><p class="ct">Volum d'entrenament</p><div class="bars"><div class="br"><span>Sessions</span><span class="tr"><span class="fl" style="display:block;width:${R.pl?Math.min(100,R.dn/R.pl*100):0}%"></span></span><span class="v">${R.dn}/${R.pl}</span></div><div class="br"><span>Sèries</span><span class="tr"><span class="fl" style="display:block;width:${R.ps?Math.min(100,R.ds/R.ps*100):0}%"></span></span><span class="v">${R.ds}/${R.ps}</span></div><div class="br"><span>Cardio/setm.</span><span class="tr"><span class="fl" style="display:block;width:${Math.min(100,R.cm/150*100)}%;background:var(--cy)"></span></span><span class="v">${n0(R.cm)} min</span></div></div></div>`;
- el.innerHTML=x}
+ x+=`<div id="repPhotos"></div><div class="card"><p class="ct">Volum d'entrenament</p><div class="bars"><div class="br"><span>Sessions</span><span class="tr"><span class="fl" style="display:block;width:${R.pl?Math.min(100,R.dn/R.pl*100):0}%"></span></span><span class="v">${R.dn}/${R.pl}</span></div><div class="br"><span>Sèries</span><span class="tr"><span class="fl" style="display:block;width:${R.ps?Math.min(100,R.ds/R.ps*100):0}%"></span></span><span class="v">${R.ds}/${R.ps}</span></div><div class="br"><span>Cardio/setm.</span><span class="tr"><span class="fl" style="display:block;width:${Math.min(100,R.cm/150*100)}%;background:var(--cy)"></span></span><span class="v">${n0(R.cm)} min</span></div></div></div>`;
+ el.innerHTML=x;reportPhotos(R.st)}
+
+/* ---------- Readiness check-in (subjective wellbeing) ---------- */
+const WQ=[['sleepQ','Qualitat del son',['Molt dolenta','Dolenta','Normal','Bona','Molt bona']],['energy','Energia',['Esgotat','Cansat','Normal','Bé','Ple d\'energia']],['sore','Agulletes',['Molt fortes','Fortes','Moderades','Lleus','Cap']],['stress','Estrès',['Molt alt','Alt','Normal','Baix','Molt baix']],['mood','Ànim',['Molt baix','Baix','Normal','Bo','Molt bo']]];
+const MODES={normal:['Sessió normal','Tal com està planificada.'],reduce:['Sessió reduïda','−1 sèrie per exercici i 1 rep més en reserva.'],light:['Sessió lleugera','Meitat de sèries i RIR 3–4: entrenes, però recuperes.']};
+const wToday=()=>(S.wellness||[]).find(w=>w.date===today());
+function wBaseline(date){const L=(S.wellness||[]).filter(w=>w.date<date&&w.date>=addD(date,-28));if(L.length<7)return null;const m=L.reduce((a,w)=>a+w.score,0)/L.length;const sd=Math.sqrt(L.reduce((a,w)=>a+(w.score-m)**2,0)/(L.length-1));return{m,sd:Math.max(sd,5),n:L.length}}
+function wMode(score,date){const b=wBaseline(date);if(b){const z=(score-b.m)/b.sd;return{mode:z<=-1.5?'light':z<=-.75?'reduce':'normal',z,b}}return{mode:score<50?'light':score<65?'reduce':'normal',z:null,b:null}}
+function wellnessSheet(after){const v={sleepQ:3,energy:3,sore:3,stress:3,mood:3,sleepH:''};const ex=wToday();if(ex)Object.assign(v,ex);
+ const f=()=>`<h3>Com et trobes avui?</h3><p class="muted" style="margin-top:-6px;font-size:14px">30 segons. Ajusta només la sessió d'avui si cal; la rutina no canvia.</p>
+ <div class="fld"><label for="w-h">Hores de son</label><input id="w-h" class="num" inputmode="decimal" value="${esc(v.sleepH)}" placeholder="p. ex. 7,5"></div>
+ ${WQ.map(([k,n,lab])=>`<div class="fld"><label>${n}: <b style="color:var(--t)">${lab[v[k]-1]}</b></label><div class="row" style="gap:6px">${[1,2,3,4,5].map(i=>`<button class="chip" style="flex:1;justify-content:center;${v[k]===i?'background:'+(i<=2?'var(--org)':i===3?'var(--t)':'var(--grn)')+';color:#000':''}" data-wk="${k}" data-wv="${i}">${i}</button>`).join('')}</div></div>`).join('')}
+ <button class="btn pri full" id="w-ok">Continuar</button>${after?'<div style="height:10px"></div><button class="btn full" id="w-skip">Saltar i començar</button>':''}`;
+ const mount=s=>{s.querySelectorAll('[data-wk]').forEach(b=>b.onclick=()=>{v.sleepH=s.querySelector('#w-h').value;v[b.dataset.wk]=+b.dataset.wv;const y=s.scrollTop;s.innerHTML='<div class="grab"></div>'+f();mount(s);s.scrollTop=y});
+  const sk=s.querySelector('#w-skip');if(sk)sk.onclick=()=>after('normal');
+  s.querySelector('#w-ok').onclick=()=>{v.sleepH=s.querySelector('#w-h').value;const score=Math.round(WQ.reduce((a,[k])=>a+v[k],0)/25*100);const r=wMode(score,today());
+   const rec={date:today(),ts:Date.now(),sleepH:v.sleepH?num(v.sleepH):'',sleepQ:v.sleepQ,energy:v.energy,sore:v.sore,stress:v.stress,mood:v.mood,score,mode:r.mode};S.wellness=(S.wellness||[]).filter(w=>w.date!==today());S.wellness.push(rec);save();
+   const col=r.mode==='normal'?'var(--grn)':r.mode==='reduce'?'var(--org)':'var(--red)';
+   s.innerHTML='<div class="grab"></div>'+`<h3>Recuperació d'avui</h3><div class="row" style="gap:16px;margin-bottom:12px">${rings([{p:score/100,c:col}],84)}<div><div class="big num" style="color:${col}">${score}<span class="unit">/100</span></div><div class="muted" style="font-size:14px">${r.b?`La teva mitjana de 4 setmanes: ${n0(r.b.m)}`:'Amb 7 registres més compararé amb la teva mitjana personal.'}</div></div></div>
+   <p style="margin:0 0 12px">Recomanació: <b style="color:${col}">${MODES[r.mode][0]}</b>. ${r.mode==='normal'?'Estàs en el teu nivell habitual.':r.mode==='reduce'?'Estàs per sota del teu nivell habitual.':'Estàs clarament per sota del teu nivell habitual.'}</p>
+   ${after?Object.entries(MODES).map(([k,[n,d]])=>`<button class="card" style="display:block;width:100%;text-align:left;background:${k===r.mode?'var(--c3)':'var(--c2)'}" data-m="${k}"><div style="font-weight:700">${n}${k===r.mode?' · recomanada':''}</div><div class="muted" style="font-size:13.5px">${d}</div></button>`).join(''):'<button class="btn full" data-act="close">Tanca</button>'}`;
+   s.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>after(b.dataset.m));if(!after)render()}};
+ sheet(f(),mount)}
+function wellWeek(ws){const L=(S.wellness||[]).filter(w=>w.date>=ws&&w.date<addD(ws,7));return L.length?L.reduce((a,w)=>a+w.score,0)/L.length:null}
+
+/* ---------- Progress photos (stored on device, IndexedDB) ---------- */
+const POSES=[['front','Frontal'],['side','Lateral'],['back','Esquena']];
+const PDB={db:null,open(){return new Promise((res,rej)=>{if(this.db)return res(this.db);let r;try{r=indexedDB.open('gymlog-photos',1)}catch(e){return rej(e)}r.onupgradeneeded=()=>{r.result.createObjectStore('p',{keyPath:'id'})};r.onsuccess=()=>{this.db=r.result;res(this.db)};r.onerror=()=>rej(r.error)})},
+ tx(mode,fn){return this.open().then(db=>new Promise((res,rej)=>{const t=db.transaction('p',mode),st=t.objectStore('p'),q=fn(st);t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}))},
+ all(){return this.tx('readonly',st=>st.getAll())},put(o){return this.tx('readwrite',st=>st.put(o))},del(id){return this.tx('readwrite',st=>st.delete(id))}};
+let photoURLs=[],cmpA=null,cmpB=null,cmpPose='front';
+const purl=b=>{const u=URL.createObjectURL(b);photoURLs.push(u);return u};
+function resizeImg(file){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const M=1280,sc=Math.min(1,M/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?res(b):rej(new Error('blob')),'image/jpeg',.82)};img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('img'))};img.src=u})}
+const PROTO=`<ul style="margin:6px 0 0;padding-left:18px"><li>Cada 4 setmanes, el mateix dia que et mesures: al matí, en dejú.</li><li>Mateix lloc, mateixa llum (millor llum natural de cara, sense contrallum).</li><li>Càmera a l'altura del melic, a 2–3 m, en vertical i sense zoom. Millor amb temporitzador i el mòbil recolzat que davant del mirall.</li><li>Mateixa roba (calçotets o banyador fosc).</li><li>3 posicions relaxades: frontal, lateral (costat dret) i esquena. Peus a l'amplada de les espatlles i braços relaxats.</li></ul>`;
+async function rPhotos(el,h){photoURLs.forEach(u=>URL.revokeObjectURL(u));photoURLs=[];let L=[];let err=null;try{L=await PDB.all()}catch(e){err=e}
+ if(err){el.innerHTML=h+`<div class="card muted">Aquest navegador no permet desar fotos aquí. A l'app instal·lada a la pantalla d'inici sí que funciona.</div>`;return}
+ const dates=[...new Set(L.map(p=>p.date))].sort();let x=h;
+ x+=`<div class="card"><div class="row"><p class="ct sp">Fotos de progrés</p><button class="btn sm pri" data-act="addphotos">+ Sessió de fotos</button></div><details ${dates.length?'':'open'}><summary class="muted" style="font-size:14px;margin-top:6px">Protocol per fer-les comparables ›</summary><div class="muted" style="font-size:14px">${PROTO}</div></details><p class="muted" style="font-size:12.5px;margin:10px 0 0">Les fotos es guarden només en aquest mòbil i no s'inclouen a la còpia de seguretat. Desa també les importants al rodet.</p></div>`;
+ if(!dates.length){el.innerHTML=x+`<div class="card empty">Encara no tens cap foto. Fes la primera sessió avui i en 4 setmanes podràs comparar.</div>`;return}
+ if(!cmpA||!dates.includes(cmpA))cmpA=dates[0];if(!cmpB||!dates.includes(cmpB))cmpB=dates[dates.length-1];
+ const pick=(d)=>L.find(p=>p.date===d&&p.pose===cmpPose);const a=pick(cmpA),b=pick(cmpB);const ea=bodyAt(cmpA),eb=bodyAt(cmpB);
+ const capP=(d,e)=>`<div class="muted num" style="font-size:12.5px;margin-top:4px">${fD(d)}${e.w?` · ${n1(e.w)} kg`:''}${e.bf!=null?` · ${n1(e.bf)} %`:''}</div>`;
+ x+=`<div class="card"><p class="ct">Comparativa</p><div class="chips" style="margin:8px 0">${POSES.map(([k,n])=>`<button class="chip ${cmpPose===k?'on':''}" data-act="ppose" data-k="${k}">${n}</button>`).join('')}</div>
+ <div class="grid2"><div><select data-pc="A">${dates.map(d=>`<option value="${d}" ${d===cmpA?'selected':''}>${fD(d)}</option>`).join('')}</select></div><div><select data-pc="B">${dates.map(d=>`<option value="${d}" ${d===cmpB?'selected':''}>${fD(d)}</option>`).join('')}</select></div></div>
+ <div class="grid2" style="margin-top:10px">${[[a,cmpA,ea],[b,cmpB,eb]].map(([p,d,e])=>`<div>${p?`<img src="${purl(p.blob)}" alt="${POSES.find(q=>q[0]===cmpPose)[1]} ${fD(d)}" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;background:var(--c2)">`:`<div class="empty" style="aspect-ratio:3/4;background:var(--c2);border-radius:12px;display:grid;place-items:center">Sense foto</div>`}${capP(d,e)}</div>`).join('')}</div>
+ ${cmpA!==cmpB?`<p class="muted num" style="font-size:13px;margin:10px 0 0">${diffD(cmpA,cmpB)} dies${ea.w&&eb.w?` · pes ${sgn(eb.w-ea.w)} kg`:''}${ea.bf!=null&&eb.bf!=null?` · greix ${sgn(eb.bf-ea.bf)} punts`:''}${ea.waist&&eb.waist?` · cintura ${sgn(eb.waist-ea.waist)} cm`:''}</p>`:''}</div>`;
+ x+=`<div class="card"><p class="ct">Totes les sessions</p>${[...dates].reverse().map(d=>`<div style="margin:10px 0"><div class="muted" style="font-weight:600;font-size:13px;margin-bottom:6px">${cap(longDate(d))}</div><div class="grid3">${POSES.map(([k,n])=>{const p=L.find(q=>q.date===d&&q.pose===k);return p?`<button data-act="photo" data-id="${p.id}" aria-label="${n} ${fD(d)}"><img src="${purl(p.blob)}" alt="" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px"></button>`:`<div style="aspect-ratio:3/4;border-radius:10px;background:var(--c2)"></div>`}).join('')}</div></div>`).join('')}</div>`;
+ el.innerHTML=x;el.querySelectorAll('[data-pc]').forEach(s=>s.onchange=()=>{if(s.dataset.pc==='A')cmpA=s.value;else cmpB=s.value;rProg()})}
+function photoSheet(){const files={};sheet(`<h3>Sessió de fotos</h3><details><summary class="muted" style="font-size:14px">Recorda el protocol ›</summary><div class="muted" style="font-size:14px">${PROTO}</div></details><div class="fld" style="margin-top:12px"><label for="ph-d">Data</label><input id="ph-d" type="date" value="${today()}"></div>${POSES.map(([k,n])=>`<div class="fld"><label for="ph-${k}">${n}</label><input id="ph-${k}" type="file" accept="image/*"></div>`).join('')}<button class="btn pri full" id="ph-ok">Desar fotos</button>`,s=>{
+ POSES.forEach(([k])=>s.querySelector('#ph-'+k).onchange=e=>{files[k]=e.target.files[0]});
+ s.querySelector('#ph-ok').onclick=async()=>{const ks=Object.keys(files).filter(k=>files[k]);if(!ks.length){toast('Tria almenys una foto');return}const d=s.querySelector('#ph-d').value||today();s.querySelector('#ph-ok').textContent='Desant…';
+  try{const old=(await PDB.all()).filter(p=>p.date===d&&ks.includes(p.pose));for(const o of old)await PDB.del(o.id);for(const k of ks){const blob=await resizeImg(files[k]);await PDB.put({id:uid(),date:d,pose:k,ts:Date.now(),blob})}S.lastPhotos=d>(S.lastPhotos||'')?d:S.lastPhotos;save();closeSheet();cmpB=d;render();toast('Fotos desades')}catch(e){toast('No s\'han pogut desar les fotos');s.querySelector('#ph-ok').textContent='Desar fotos'}}})}
+async function photoView(id){const L=await PDB.all();const p=L.find(q=>q.id===id);if(!p)return;const u=purl(p.blob);
+ sheet(`<h3>${POSES.find(q=>q[0]===p.pose)[1]} · ${fD(p.date)}</h3><img src="${u}" alt="" style="width:100%;border-radius:12px"><div style="height:12px"></div><div class="grid2"><button class="btn" id="pv-sh">Desar / compartir</button><button class="btn red" id="pv-del">Eliminar</button></div>`,s=>{
+  s.querySelector('#pv-sh').onclick=()=>{try{const f=new File([p.blob],`gymlog-${p.date}-${p.pose}.jpg`,{type:'image/jpeg'});if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f]}).catch(()=>{});return}}catch(e){}toast('Mantén premuda la imatge per desar-la')};
+  s.querySelector('#pv-del').onclick=()=>confirmS('Eliminar aquesta foto?','Elimina',async()=>{await PDB.del(id);render()})})}
+async function reportPhotos(st){const box=$('#repPhotos');if(!box)return;let L=[];try{L=await PDB.all()}catch(e){return}const dates=[...new Set(L.map(p=>p.date))].sort();if(dates.length<2)return;
+ const a=dates.filter(d=>d<=addD(st,10)).pop()||dates[0],b=dates[dates.length-1];if(a===b)return;
+ box.innerHTML=`<div class="card"><p class="ct">Fotos del període</p><div class="grid2" style="margin-top:8px">${[a,b].map(d=>{const p=L.find(q=>q.date===d&&q.pose==='front')||L.find(q=>q.date===d);return`<div><img src="${purl(p.blob)}" alt="" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px"><div class="muted" style="font-size:12.5px;margin-top:4px">${fD(d)}</div></div>`}).join('')}</div><button class="btn sm" style="margin-top:10px" data-act="pseg" data-s="photos">Veure comparativa completa</button></div>`}
+
+/* ---------- Cardio plan: calendar recommendations only (never changes the routine) ---------- */
+const CPLAN={aes:[['swim','z2',35],['run','z2',40],['run','long',55,1]],hyp:[['bike','z2',30],['walk','z2',45,1]],str:[['bike','z2',30]],recomp:[['walk','z2',40],['bike','z2',35],['run','z2',40]],hyb:[['run','int',45],['run','z2',50],['hyrox','sim',60]]};
+function hrMax(){const p=S.profile||DEFPROF;if(num(p.hrmax))return{v:num(p.hrmax),src:'mesurada'};if(num(p.age))return{v:Math.round(208-.7*num(p.age)),src:'estimada'};return null}
+function legWds(){const P=S.program;if(!P)return new Set();return new Set(P.days.filter(d=>d.items.filter(i=>LOWER.includes(EX[i.ex]?.m)&&EX[i.ex]?.t==='c').reduce((a,i)=>a+i.sets,0)>=6).map(d=>d.wd))}
+const cpCache={};
+function cardioPlan(ws){const P=S.program;if(!P)return[];const key=ws+'|'+P.id+'|'+P.goal+'|'+P.days.map(d=>d.wd).join(',')+'|'+S.cardio.length+'|'+((S.profile||{}).age||'')+((S.profile||{}).hrmax||'');if(cpCache[key])return cpCache[key];
+ const tpl=CPLAN[P.goal]||CPLAN.aes,legs=legWds(),train=new Set(P.days.map(d=>d.wd)),hr=hrMax(),mi=mesoInfo(ws);
+ let B=0;for(let k=1;k<=4;k++)B+=weekData(addD(ws,-7*k)).cTot;B/=4;const T0=tpl.reduce((a,x)=>a+x[2],0);let f=1;if(B<T0*.8)f=clamp(B>0?B*1.1/T0:.7,.6,1);
+ const used=[],out=[],pref=[2,4,0,5,6,3,1];
+ const order=[...tpl].sort((a,b)=>({long:0,sim:0,int:1,z2:2}[a[1]])-({long:0,sim:0,int:1,z2:2}[b[1]]));
+ order.forEach(([type,kind,base,opt])=>{let kd=kind;if(mi&&mi.deload&&(kd==='int'||kd==='sim'))kd='z2';
+  const score=d=>{if(used.includes(d))return 99;let s=0;if(kind==='long'||kind==='sim')s+=d===5?0:d===6?1:10;if(kd==='int'){if(legs.has(d)||legs.has((d+1)%7))return 50;s+=train.has(d)?1:0}if(kd==='z2'){s+=legs.has(d)?4:0;s+=legs.has((d+1)%7)?1:0}used.forEach(u=>{if(Math.abs(u-d)<=1)s+=2});return s+pref.indexOf(d)*.01};
+  const d=[0,1,2,3,4,5,6].sort((a,b)=>score(a)-score(b))[0];used.push(d);
+  const min=Math.max(15,Math.round(base*f*(mi&&mi.deload?.8:1)/5)*5);const z=(a,b)=>hr?` · FC ${Math.round(hr.v*a)}–${Math.round(hr.v*b)} bpm`:'';
+  const txt=(kd==='z2'||kd==='long')?(kind==='long'?`Sortida llarga suau en zona 2: ritme en què pots parlar (RPE 3–4)${z(.6,.7)}.`:`Zona 2: ritme en què pots parlar (RPE 3–4)${z(.6,.7)}.`):kd==='int'?`Escalfa 10 min · 5 × 3 min a RPE 8${z(.85,.9)} amb 2 min suaus · 10 min suaus.`:`Simulació Hyrox: 4 × (1 km de carrera + 1 estació) a ritme de competició.`;
+  out.push({date:addD(ws,d),wd:d,type,kind:kd,min,opt:!!opt,txt:txt+(train.has(d)?' Si coincideix amb la força, fes-la després o separada 3 h o més.':'')})});
+ out.sort((a,b)=>a.wd-b.wd);cpCache[key]=out;return out}
+const cpFor=d=>cardioPlan(monday(d)).filter(c=>c.date===d);
+const cpTitle=c=>`${CT[c.type][0]} · ${c.min} min${c.opt?' (opcional)':''}`;
+const cpCard=(c,bg)=>`<div class="card row" style="background:${bg||'var(--c1)'}">${ic(CT[c.type][1],'var(--cy)')}<div class="sp"><div style="font-weight:600">Cardio recomanat: ${esc(cpTitle(c))}</div><div class="muted" style="font-size:14px">${esc(c.txt)}</div></div></div>`;
 
 /* ---------- Views ---------- */
 let view='home',progWeek=null,planSeg='plan',libQ='',libM='',e1Sel=null,calMonth=null,draft=null;
@@ -738,11 +820,12 @@ function rHome(){const el=$('#v-home'),t=today();
  if(S.active)h+=`<div class="card"><p class="ct">Entrenament en curs</p><p class="muted">${esc(S.active.name)}</p><button class="btn pri full" data-act="openwo">Continuar</button></div>`;
  else if(P){const k=plannedIdx(t),dn=doneOn(t);
   if(dn.length)h+=`<div class="card"><div class="muted" style="font-weight:600">Avui</div><p class="ct" style="font-size:22px;margin:2px 0 4px;color:var(--grn)">${esc(dn[0].name)} · fet</p><p class="muted" style="margin:0">${dn[0].exs.reduce((a,x)=>a+x.sets.length,0)} sèries completades. Bon treball.</p></div>`;
-  else if(k>=0){const d=P.days[k];h+=`<div class="card"><div class="muted" style="font-weight:600">Avui toca</div><p class="ct" style="font-size:22px;margin:2px 0 6px">${esc(d.name)}</p><p class="muted" style="margin:0 0 12px">${exList(d)} · ~${n0(estMin(d)*(mi&&mi.deload?.6:1))} min</p><button class="btn pri full" data-act="start" data-d="${k}">Començar</button></div>`}
+  else if(k>=0){const d=P.days[k],wt=wToday();h+=`<div class="card"><div class="muted" style="font-weight:600">Avui toca</div><p class="ct" style="font-size:22px;margin:2px 0 6px">${esc(d.name)}</p><p class="muted" style="margin:0 0 12px">${exList(d)} · ~${n0(estMin(d)*(mi&&mi.deload?.6:1))} min</p>${wt?`<p style="margin:0 0 12px;font-size:14px">Recuperació <b>${wt.score}/100</b> · <span style="color:${wt.mode==='normal'?'var(--grn)':'var(--org)'}">${MODES[wt.mode][0].toLowerCase()} recomanada</span></p>`:''}<button class="btn pri full" data-act="start" data-d="${k}">Començar</button>${wt?'':`<div style="height:10px"></div><button class="btn full" data-act="well">Com et trobes avui?</button>`}</div>`}
   else{const nx=nextPlanned(t);h+=`<div class="card"><div class="muted" style="font-weight:600">Avui</div><p class="ct" style="font-size:22px;margin:2px 0 6px">Dia de descans</p>${nx?`<p class="muted" style="margin:0 0 12px">Següent: <b style="color:var(--t)">${esc(P.days[nx.k].name)}</b>, ${DWM[wdOf(nx.date)]}.</p><button class="btn full" data-act="start" data-d="${nx.k}">Avançar-lo a avui</button>`:''}</div>`}
-  const cs=(P.cardio||[]).filter(c=>c[0]===wdOf(t));if(cs.length)h+=`<div class="card row">${ic(CT[cs[0][1]]?CT[cs[0][1]][1]:'heart','var(--cy)')}<div class="sp"><div style="font-weight:600">Cardio suggerit</div><div class="muted">${esc(cs[0][2])}</div></div></div>`;
+  if(!S.cardio.some(c=>c.date===t))cpFor(t).forEach(c=>h+=cpCard(c));
   if(mi)h+=`<div class="card"><p class="ct">Mesocicle ${mi.num} · setmana ${mi.w+1} de ${mi.meso}</p><div class="meso">${Array.from({length:mi.meso},(_,i)=>`<span class="${i===mi.meso-1?'d':''} ${i<=mi.w?'on':''}"></span>`).join('')}</div><p class="muted" style="margin:0">${mi.deload?'Setmana de descàrrega: meitat de sèries, mateixos pesos, RIR 4 o més.':`Objectiu d'esforç: deixar <b style="color:var(--t)">${mi.rir} rep${mi.rir>1?'s':''} en reserva</b> (RIR ${mi.rir}).`}</p></div>`}
  if(S.workouts.length>=3&&(!S.lastBackup||diffD(S.lastBackup,t)>=14))h+=`<div class="card row"><div class="sp"><div style="font-weight:600">Fes una còpia de seguretat</div><div class="muted" style="font-size:14px">${S.lastBackup?'Fa més de 2 setmanes de l\'última.':'Encara no n\'has fet cap.'} Desa-la a Fitxers o iCloud.</div></div><button class="btn sm pri" data-act="export">Desar</button></div>`;
+ if(S.lastPhotos&&diffD(S.lastPhotos,t)>=28)h+=`<div class="card row"><div class="sp"><div style="font-weight:600">Toca fer fotos de progrés</div><div class="muted" style="font-size:14px">Han passat 4 setmanes des de les últimes (${fD(S.lastPhotos)}).</div></div><button class="btn sm pri" data-act="addphotos">Fer-les</button></div>`;
  {const BL=bodyL();if(BL.length>=2&&diffD(BL[0].date,t)>=21&&(!S.lastReport||diffD(S.lastReport,t)>=28))h+=`<div class="card row" data-act="openrep" style="cursor:pointer"><div class="sp"><div style="font-weight:600;color:var(--grn)">Informe de progrés disponible</div><div class="muted" style="font-size:14px">Objectius de la rutina i de la fase comparats amb els teus resultats reals.</div></div><span style="color:var(--t3);font-size:22px">›</span></div>`;
   else if(BL.length&&diffD(BL[BL.length-1].date,t)>=7)h+=`<div class="card row"><div class="sp"><div style="font-weight:600">Toca mesurar-te</div><div class="muted" style="font-size:14px">Pes i perímetres, un cop per setmana.</div></div><button class="btn sm pri" data-act="addbody">Afegir</button></div>`;}
  h+=`<div class="grid2" style="margin-bottom:12px"><button class="btn" data-act="start" data-d="">Entrenament lliure</button><button class="btn" data-act="cardio">Afegir cardio</button></div>`;
@@ -756,25 +839,26 @@ function rCal(){const el=$('#v-cal'),t=today(),P=S.program;if(!calMonth)calMonth
  const first=calMonth,mo=pd(first).getMonth(),y=pd(first).getFullYear();const start=addD(first,-wdOf(first));
  const MOL=['gener','febrer','març','abril','maig','juny','juliol','agost','setembre','octubre','novembre','desembre'];
  let cells='';for(let i=0;i<42;i++){const d=addD(start,i);const dd=pd(d);if(i>=35&&dd.getMonth()!==mo)break;
-  const k=plannedIdx(d),dn=doneOn(d),cd=S.cardio.filter(c=>c.date===d),mi=P&&d>=P.start?mesoInfo(d):null;const cs=P&&(P.cardio||[]).some(c=>c[0]===wdOf(d));
+  const k=plannedIdx(d),dn=doneOn(d),cd=S.cardio.filter(c=>c.date===d),mi=P&&d>=P.start?mesoInfo(d):null;const cs=cpFor(d).length>0;
   let mk='';if(dn.length)mk+='<i class="m done"></i>';else if(k>=0)mk+=`<i class="m ${d<t?'miss':'plan'}"></i>`;
   if(cd.length)mk+='<i class="m cdone"></i>';else if(cs&&d>=t)mk+='<i class="m cplan"></i>';
   cells+=`<button class="cd ${dd.getMonth()!==mo?'out':''} ${d===t?'today':''} ${mi&&mi.deload?'dl':''}" data-act="calday" data-d="${d}" aria-label="${longDate(d)}"><span class="dn">${dd.getDate()}</span><span class="mks">${mk}</span></button>`}
- const ws=monday(t);let ag='';for(let i=0;i<7;i++){const d=addD(ws,i),k=plannedIdx(d),dn=doneOn(d),cs=P?(P.cardio||[]).filter(c=>c[0]===i):[],cd=S.cardio.filter(c=>c.date===d);
+ const ws=monday(t);let ag='';for(let i=0;i<7;i++){const d=addD(ws,i),k=plannedIdx(d),dn=doneOn(d),cs=d>=t?cpFor(d):[],cd=S.cardio.filter(c=>c.date===d);
   const st=dn.length?'<span style="color:var(--grn)">Fet</span>':k>=0&&d<t?'<span style="color:var(--red)">Pendent</span>':'';
-  ag+=`<button class="it" style="width:100%;text-align:left" data-act="calday" data-d="${d}"><div style="width:46px;flex:none"><div class="muted" style="font-size:12px;font-weight:700;text-transform:uppercase;${d===t?'color:var(--grn)':''}">${DW[i]}</div><div style="font-size:20px;font-weight:700">${pd(d).getDate()}</div></div><div class="sp"><div style="font-weight:600">${k>=0?esc(P.days[k].name):'Descans'}</div><div class="muted" style="font-size:13px">${cd.length?cd.map(c=>CT[c.type][0]+' '+n0(num(c.min))+' min').join(' · '):cs.length?'Cardio: '+esc(cs[0][2]):''}</div></div><div style="font-size:13px;font-weight:600">${st}</div></button>`}
+  ag+=`<button class="it" style="width:100%;text-align:left" data-act="calday" data-d="${d}"><div style="width:46px;flex:none"><div class="muted" style="font-size:12px;font-weight:700;text-transform:uppercase;${d===t?'color:var(--grn)':''}">${DW[i]}</div><div style="font-size:20px;font-weight:700">${pd(d).getDate()}</div></div><div class="sp"><div style="font-weight:600">${k>=0?esc(P.days[k].name):'Descans'}</div><div class="muted" style="font-size:13px">${cd.length?cd.map(c=>CT[c.type][0]+' '+n0(num(c.min))+' min').join(' · '):cs.length?'Cardio recomanat: '+esc(cs.map(cpTitle).join(' · ')):''}</div></div><div style="font-size:13px;font-weight:600">${st}</div></button>`}
  el.innerHTML=hdr('Calendari',P?esc(P.name):'')+`<div class="card"><div class="row" style="margin-bottom:10px"><button class="btn sm" data-act="mon" data-n="-1" aria-label="Mes anterior">‹</button><div class="sp" style="text-align:center;font-weight:700;font-size:17px">${cap(MOL[mo])} ${y}</div><button class="btn sm" data-act="mon" data-n="1" aria-label="Mes següent">›</button></div>
  <div class="cal">${DW.map(d=>`<span class="cw">${d}</span>`).join('')}${cells}</div>
- <div class="lgd"><span><i class="m done"></i>Força feta</span><span><i class="m plan"></i>Prevista</span><span><i class="m miss"></i>No feta</span><span><i class="m cdone"></i>Cardio</span><span><i class="m cplan"></i>Cardio suggerit</span><span><i class="sw"></i>Descàrrega</span></div></div>
+ <div class="lgd"><span><i class="m done"></i>Força feta</span><span><i class="m plan"></i>Prevista</span><span><i class="m miss"></i>No feta</span><span><i class="m cdone"></i>Cardio</span><span><i class="m cplan"></i>Cardio recomanat</span><span><i class="sw"></i>Descàrrega</span></div></div>
  <h2>Aquesta setmana</h2><div class="card list">${ag}</div>`}
-function calDay(d){const P=S.program,t=today(),k=plannedIdx(d),dn=doneOn(d),cd=S.cardio.filter(c=>c.date===d),mi=P?mesoInfo(d):null,cs=P?(P.cardio||[]).filter(c=>c[0]===wdOf(d)):[];
+function calDay(d){const P=S.program,t=today(),k=plannedIdx(d),dn=doneOn(d),cd=S.cardio.filter(c=>c.date===d),mi=P?mesoInfo(d):null,cs=cpFor(d),wl=(S.wellness||[]).find(w=>w.date===d);
  let h=`<h3>${cap(longDate(d))}</h3>`;if(mi&&d>=P.start)h+=`<p class="muted" style="margin-top:-6px">Mesocicle ${mi.num} · setmana ${mi.w+1}${mi.deload?' · descàrrega':` · RIR ${mi.rir}`}</p>`;
  dn.forEach(w=>{h+=`<div class="card" style="background:var(--c2)"><p class="ct" style="color:var(--grn)">${esc(w.name)} · fet</p>${w.exs.map(x=>`<div class="muted num" style="font-size:14px"><b style="color:var(--t)">${esc(EX[x.ex]?.n||x.ex)}</b> ${x.sets.map(s=>n1(num(s.kg))+'×'+s.reps).join(' · ')}</div>`).join('')}</div>`});
  if(k>=0&&!dn.length){const d0=P.days[k];h+=`<div class="card" style="background:var(--c2)"><p class="ct">${esc(d0.name)}</p>${d0.items.map(it=>{const sg=suggest(it,mi);const n=mi&&mi.deload?Math.ceil(it.sets/2):it.sets;return`<div class="row" style="padding:5px 0;font-size:14px"><span class="sp">${esc(EX[it.ex]?.n)}</span><span class="muted num" style="white-space:nowrap">${n}×${it.rmin}–${it.rmax}${sg.kg!=null?' · '+n1(sg.kg)+' kg':''}</span></div>`}).join('')}<p class="muted" style="margin:8px 0 0;font-size:13px">Durada estimada ~${n0(estMin(d0)*(mi&&mi.deload?.6:1))} min. Els pesos són suggeriments segons l'últim registre.</p></div>`;
   if(d===t)h+=`<button class="btn pri full" data-act="start" data-d="${k}">Començar</button><div style="height:10px"></div>`}
  if(k<0&&!dn.length)h+=`<p class="muted">Dia de descans de força.</p>`;
  cd.forEach(c=>h+=`<div class="card row" style="background:var(--c2)">${ic(CT[c.type][1],'var(--cy)')}<div class="sp"><div style="font-weight:600">${CT[c.type][0]} · ${n0(num(c.min))} min</div><div class="muted">${esc(cardioMetric(c))}</div></div></div>`);
- if(!cd.length&&cs.length)h+=`<div class="card row" style="background:var(--c2)">${ic(CT[cs[0][1]]?CT[cs[0][1]][1]:'heart','var(--cy)')}<div class="sp"><div style="font-weight:600">Cardio suggerit</div><div class="muted">${esc(cs[0][2])}</div></div></div>`;
+ if(!cd.length&&cs.length){cs.forEach(c=>h+=cpCard(c,'var(--c2)'));const hr=hrMax();h+=`<p class="muted" style="font-size:12.5px;margin:-4px 0 12px">Recomanació orientativa: no modifica la rutina. ${hr?`FC màxima ${hr.src} ${hr.v} bpm${hr.src==='estimada'?' (208 − 0,7 × edat; pot variar ±10 bpm)':''}.`:'Afegeix la teva edat al perfil per veure les zones de freqüència cardíaca.'}</p>`}
+ if(wl)h+=`<p class="muted" style="font-size:14px">Recuperació: <b style="color:var(--t)">${wl.score}/100</b>${wl.sleepH?` · ${n1(wl.sleepH)} h de son`:''}</p>`;
  if(d<=t)h+=`<button class="btn full" data-act="cardio" data-date="${d}">Afegir cardio aquest dia</button>`;
  sheet(h)}
 
@@ -803,13 +887,14 @@ function auditSheet(){const P=S.program,A=audit(P),p=S.profile||DEFPROF;const fi
  <p class="muted" style="font-size:12.5px">Directes: sèries on el múscul és el principal. Efectives: + 0,5 per cada sèrie on hi participa de manera secundària. ● punt feble.</p><button class="btn full" data-act="close">Tanca</button>`)}
 
 let progSeg='train';
-function rProg(){const el=$('#v-prog');const seg=`<div class="seg"><button class="${progSeg==='train'?'on':''}" data-act="pseg" data-s="train">Entrenament</button><button class="${progSeg==='body'?'on':''}" data-act="pseg" data-s="body">Cos</button><button class="${progSeg==='rep'?'on':''}" data-act="pseg" data-s="rep">Informe</button></div>`;
- if(progSeg==='body')return rBody(el,hdr('Progrés','Composició corporal')+seg);if(progSeg==='rep')return rReport(el,hdr('Progrés','Objectiu vs real')+seg);rTrain(el,seg)}
+function rProg(){const el=$('#v-prog');const seg=`<div class="seg"><button class="${progSeg==='train'?'on':''}" data-act="pseg" data-s="train">Entrenament</button><button class="${progSeg==='body'?'on':''}" data-act="pseg" data-s="body">Cos</button><button class="${progSeg==='photos'?'on':''}" data-act="pseg" data-s="photos">Fotos</button><button class="${progSeg==='rep'?'on':''}" data-act="pseg" data-s="rep">Informe</button></div>`;
+ if(progSeg==='body')return rBody(el,hdr('Progrés','Composició corporal')+seg);if(progSeg==='rep')return rReport(el,hdr('Progrés','Objectiu vs real')+seg);if(progSeg==='photos')return rPhotos(el,hdr('Progrés','Fotos de progrés')+seg);rTrain(el,seg)}
 function rTrain(el,seg){const ws=progWeek||monday(today());const D=weekData(ws),mi=mesoInfo(ws);
  let h=`<div class="sub">${mi?`Mesocicle ${mi.num} · setmana ${mi.w+1}${mi.deload?' · descàrrega':''}`:''}</div><h1>Progrés</h1>`+seg;
  h+=`<div class="row" style="margin-bottom:12px"><button class="btn sm" data-act="wk" data-n="-7" aria-label="Setmana anterior">‹</button><div class="sp" style="text-align:center;font-weight:700">${fD(ws)} – ${fD(addD(ws,6))}</div><button class="btn sm" data-act="wk" data-n="7" aria-label="Setmana següent" ${ws>=monday(today())?'disabled style="opacity:.3"':''}>›</button></div>`;
  h+=ringCard(ws);
  h+=`<div class="card"><p class="ct">Anàlisi</p>${analyze(ws).map(([k,t])=>`<div class="an"><span class="dot" style="background:${LV[k]}"></span><span>${esc(t)}</span></div>`).join('')}</div>`;
+ {const wk=[];for(let i=5;i>=0;i--){const w=addD(ws,-7*i);wk.push([w,wellWeek(w)])}if(wk.some(x=>x[1]!=null))h+=`<div class="card"><div class="row"><p class="ct sp">Recuperació</p><button class="btn sm" data-act="well">Registrar avui</button></div><p class="muted" style="margin:0 0 8px;font-size:14px">Mitjana setmanal del qüestionari (son, energia, agulletes, estrès i ànim).</p><div class="bars">${wk.map(([w,v])=>`<div class="br"><span class="num">${fD(w)}</span><span class="tr"><span class="fl" style="display:block;width:${v||0}%;background:${v==null?'transparent':v>=65?'var(--grn)':v>=50?'var(--org)':'var(--red)'}"></span></span><span class="v">${v==null?'—':n0(v)}</span></div>`).join('')}</div></div>`}
  const vt=D.vol.reduce((a,b)=>a+b,0);
  h+=`<div class="card"><div class="row"><p class="ct sp">Volum de càrrega</p><span class="big num" style="font-size:22px">${kfmt(vt)}<span class="unit">kg</span></span></div><p class="muted" style="margin:0 0 6px">kg × repeticions per dia</p><div class="fig" id="ch-vol"></div></div>`;
  const plan=planMuscles(),f=mi&&mi.deload?.5:1,weak=(S.profile&&S.profile.weak)||[];
@@ -828,7 +913,7 @@ function rTrain(el,seg){const ws=progWeek||monday(today());const D=weekData(ws),
  if(used.length){const draw1=()=>{const lab=[],vals=[];for(let i=7;i>=0;i--){const w=addD(ws,-7*i);lab.push(fD(w).replace(/\.$/,''));vals.push(weekData(w).best[e1Sel]||0)}chart($('#ch-e1'),{type:'line',vals,labels:lab,color:'var(--red)'})};draw1();$('#e1sel').addEventListener('change',e=>{e1Sel=e.target.value;draw1()})}}
 
 /* profile */
-function readForm(){if(!draft||!$('#p-sex'))return;const g=id=>$(id).value;Object.assign(draft,{sex:g('#p-sex'),age:num(g('#p-age'))||'',height:num(g('#p-height'))||'',weight:num(g('#p-weight'))||'',level:g('#p-level'),goal:g('#p-goal'),minutes:+g('#p-min')})}
+function readForm(){if(!draft||!$('#p-sex'))return;const g=id=>$(id).value;Object.assign(draft,{hrmax:num(g('#p-hr'))||'',noCheck:!$('#p-chk').checked,sex:g('#p-sex'),age:num(g('#p-age'))||'',height:num(g('#p-height'))||'',weight:num(g('#p-weight'))||'',level:g('#p-level'),goal:g('#p-goal'),minutes:+g('#p-min')})}
 function rMe(){if(!draft)draft=JSON.parse(JSON.stringify(S.profile||DEFPROF));const p=draft,el=$('#v-me');
  const sel=(id,o,v)=>`<select id="${id}">${Object.entries(o).map(([k,l])=>`<option value="${k}" ${String(v)===k?'selected':''}>${l}</option>`).join('')}</select>`;
  const chips=(k,opts)=>`<div class="chips wrap">${opts.map(([v,l])=>`<button class="chip ${p[k].map(String).includes(String(v))?'on':''}" data-act="ptog" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
@@ -836,6 +921,7 @@ function rMe(){if(!draft)draft=JSON.parse(JSON.stringify(S.profile||DEFPROF));co
  el.innerHTML=hdr('Perfil','Les teves dades i el teu objectiu')+`<div class="card"><div class="fx">
  <div class="fld"><label for="p-sex">Sexe</label>${sel('p-sex',{h:'Home',d:'Dona'},p.sex)}</div>
  <div class="fld"><label for="p-age">Edat</label><input id="p-age" inputmode="numeric" value="${esc(p.age)}" placeholder="anys"></div>
+ <div class="fld"><label for="p-hr">FC màxima (opcional)</label><input id="p-hr" inputmode="numeric" value="${esc(p.hrmax||'')}" placeholder="si l'has mesurada"></div>
  <div class="fld"><label for="p-height">Alçada (cm)</label><input id="p-height" inputmode="numeric" value="${esc(p.height)}"></div>
  <div class="fld"><label for="p-weight">Pes (kg)</label><input id="p-weight" inputmode="decimal" value="${esc(p.weight)}"></div></div>
  <div class="fld"><label for="p-level">Experiència entrenant</label>${sel('p-level',LEVELS,p.level)}</div>
@@ -844,6 +930,7 @@ function rMe(){if(!draft)draft=JSON.parse(JSON.stringify(S.profile||DEFPROF));co
  <div class="fld"><label for="p-min">Minuts per sessió</label>${sel('p-min',{45:'45',60:'60',75:'75',90:'90',105:'105'},p.minutes)}</div>
  <div class="fld"><label>Punts febles (més volum i al principi de la sessió)</label>${chips('weak',MAJOR.map(m=>[m,MUS[m]]))}</div>
  <div class="fld"><label>Punts forts (es mantenen amb volum complet)</label>${chips('strong',MAJOR.map(m=>[m,MUS[m]]))}</div>
+ <label class="row" style="margin:4px 0 14px;font-size:15px"><input type="checkbox" id="p-chk" ${p.noCheck?'':'checked'} style="width:22px;height:22px"> <span class="sp">Preguntar com em trobo abans de cada entrenament</span></label>
  <button class="btn pri full" data-act="saveprof">${S.program?'Desar perfil':'Desar i generar rutina'}</button>${S.program?'<div style="height:10px"></div><button class="btn full" data-act="saveregen">Desar i generar rutina nova</button>':''}</div>
  <h2>Com s'ajusta la rutina</h2><div class="card muted" style="font-size:14.5px">
  <p><b style="color:var(--t)">Cada objectiu canvia la rutina:</b> divisió i exercicis, sèries per múscul, rangs de repeticions, descansos i cardio. Atlètic estètic prioritza esquena, espatlles i pit; força es basa en els 4 grans aixecaments amb 3–5 reps; híbrid inclou trineu, transports i potència.</p>
@@ -881,18 +968,20 @@ const REFS=[
 ['Iraki J et al. Nutrition recommendations for bodybuilders in the off-season. Sports. 2019.','https://pubmed.ncbi.nlm.nih.gov/31247944/'],
 ['Morton RW et al. Protein supplementation and resistance training-induced gains in muscle mass and strength: meta-analysis. Br J Sports Med. 2018.','https://pubmed.ncbi.nlm.nih.gov/28698222/'],
 ['Foster C et al. A new approach to monitoring exercise training (session RPE). J Strength Cond Res. 2001.','https://pubmed.ncbi.nlm.nih.gov/?term=Foster+new+approach+to+monitoring+exercise+training+2001'],
+['Saw AE et al. Monitoring the athlete training response: subjective self-reported measures trump commonly used objective measures. Br J Sports Med. 2016.','https://pubmed.ncbi.nlm.nih.gov/26423706/'],
+['Tanaka H et al. Age-predicted maximal heart rate revisited. J Am Coll Cardiol. 2001.','https://pubmed.ncbi.nlm.nih.gov/11153730/'],
 ['Bull FC et al. WHO 2020 guidelines on physical activity and sedentary behaviour. Br J Sports Med. 2020.','https://pubmed.ncbi.nlm.nih.gov/33239350/']];
 
 /* ---------- Workout ---------- */
-function mkEx(it,mi){const sg=suggest(it,mi);const n=mi&&mi.deload?Math.ceil(it.sets/2):it.sets;return{ex:it.ex,rmin:it.rmin,rmax:it.rmax,rir:mi?mi.rir:2,rest:it.rest,sug:sg,sets:Array.from({length:n},()=>({kg:sg.kg!=null?String(sg.kg).replace('.',','):'',reps:'',rir:'',done:false}))}}
+function mkEx(it,mi,mode){const sg=suggest(it,mi);let n=mi&&mi.deload?Math.ceil(it.sets/2):it.sets,rir=mi?mi.rir:2;if(!(mi&&mi.deload)){if(mode==='reduce'){n=Math.max(1,n-1);rir=Math.min(5,rir+1)}else if(mode==='light'){n=Math.ceil(n/2);rir=Math.max(3,rir+2)}}return{ex:it.ex,rmin:it.rmin,rmax:it.rmax,rir,rest:it.rest,sug:sg,sets:Array.from({length:n},()=>({kg:sg.kg!=null?String(sg.kg).replace('.',','):'',reps:'',rir:'',done:false}))}}
 function defItem(id,goal){const e=EX[id];goal=goal||(S.program?S.program.goal:(S.profile||DEFPROF).goal);const [a,b,r]=schemeFor(goal,e,false);return{ex:id,sets:3,rmin:a,rmax:b,rest:r}}
-function startWO(di){if(S.active){openWO();return}const mi=mesoInfo();const d=di!==''&&di!=null&&S.program?S.program.days[+di]:null;
- S.active={id:uid(),date:today(),start:Date.now(),dayIdx:d?+di:null,name:d?d.name:'Entrenament lliure',exs:d?d.items.map(it=>mkEx(it,mi)):[]};save();closeSheet();openWO()}
+function startWO(di,mode){if(S.active){openWO();return}const planned=di!==''&&di!=null&&S.program;if(mode==null&&planned&&!wToday()&&!(S.profile&&S.profile.noCheck)){wellnessSheet(m=>startWO(di,m));return}if(mode==null){const w=wToday();mode=w?w.mode:'normal'}const mi=mesoInfo();const d=planned?S.program.days[+di]:null;
+ S.active={id:uid(),date:today(),start:Date.now(),dayIdx:d?+di:null,name:d?d.name:'Entrenament lliure',mode,exs:d?d.items.map(it=>mkEx(it,mi,mode)):[]};save();closeSheet();openWO()}
 function openWO(){$('#wo').hidden=false;document.body.style.overflow='hidden';rWO()}
 function closeWO(){$('#wo').hidden=true;document.body.style.overflow='';render()}
 function rWO(){const A=S.active;if(!A)return;const mi=mesoInfo();const box=$('#wo .in'),sc=$('#wo').scrollTop;
  let h=`<div class="wohd"><button class="btn sm" data-act="cancelwo">Cancel·la</button><span class="elapsed num" id="elap">${hms((Date.now()-A.start)/1000)}</span><button class="btn sm pri" data-act="finish">Acaba</button></div>
- <div class="sub" style="margin-top:6px">${mi?(mi.deload?'Setmana de descàrrega':`Setmana ${mi.w+1} · RIR objectiu ${mi.rir}`):''}</div><h1 style="font-size:28px">${esc(A.name)}</h1>`;
+ <div class="sub" style="margin-top:6px">${mi?(mi.deload?'Setmana de descàrrega':`Setmana ${mi.w+1} · RIR objectiu ${mi.rir}`):''}${A.mode&&A.mode!=='normal'?` · <span style="color:var(--org)">${MODES[A.mode][0]}</span>`:''}</div><h1 style="font-size:28px">${esc(A.name)}</h1>`;
  A.exs.forEach((x,xi)=>{const e=EX[x.ex]||{n:x.ex};const lp=lastPerf(x.ex);const pv=lp?lp.sets:[];
   h+=`<div class="exc"><div class="row"><button class="exn sp" data-act="exopt" data-x="${xi}">${esc(e.n)}</button></div>
   <div class="muted num" style="font-size:13px">${x.sets.length} × ${x.rmin}–${x.rmax} reps · RIR ${x.rir} · descans ${mmss(x.rest)}</div>
@@ -905,7 +994,7 @@ function rWO(){const A=S.active;if(!A)return;const mi=mesoInfo();const box=$('#w
 function finishWO(){const A=S.active;const exs=A.exs.map(x=>({ex:x.ex,rmin:x.rmin,rmax:x.rmax,rir:x.rir,rest:x.rest,sets:x.sets.filter(s=>s.done)})).filter(x=>x.sets.length);
  if(!exs.length){S.active=null;save();closeWO();closeSheet();toast('Entrenament descartat (cap sèrie feta)');return}
  const prs=[];exs.forEach(x=>{const prev=bestE1(x.ex);const e=EX[x.ex];const b=Math.max(...x.sets.map(s=>e1(effKg(e,s.kg),+s.reps,s.rir)));if(prev&&b>prev*1.001)prs.push([e?e.n:x.ex,b])});
- const w={id:A.id,date:A.date,dayIdx:A.dayIdx,name:A.name,start:A.start,end:Date.now(),exs};S.workouts.push(w);S.workouts.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.start-b.start);S.active=null;T=null;save();closeWO();
+ const w={id:A.id,date:A.date,dayIdx:A.dayIdx,name:A.name,mode:A.mode||'normal',start:A.start,end:Date.now(),exs};S.workouts.push(w);S.workouts.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.start-b.start);S.active=null;T=null;save();closeWO();
  const sets=exs.reduce((a,x)=>a+x.sets.length,0),vol=exs.reduce((a,x)=>a+x.sets.reduce((b,s)=>b+effKg(EX[x.ex],s.kg)*(+s.reps||0),0),0);
  sheet(`<h3>Entrenament completat</h3><div class="grid2" style="margin-bottom:12px"><div class="card" style="background:var(--c2);margin:0"><div class="muted">Durada</div><div class="big num" style="color:var(--grn)">${n0((w.end-w.start)/6e4)}<span class="unit">min</span></div></div><div class="card" style="background:var(--c2);margin:0"><div class="muted">Sèries</div><div class="big num" style="color:var(--grn)">${sets}</div></div></div><div class="card" style="background:var(--c2)"><div class="muted">Volum de càrrega</div><div class="big num">${kfmt(vol)}<span class="unit">kg</span></div></div>${prs.length?`<div class="card" style="background:var(--c2)"><p class="ct" style="color:var(--org)">Rècords de força estimada</p>${prs.map(p=>`<div class="muted">${esc(p[0])}: <b style="color:var(--t)">${n1(p[1])} kg</b> e1RM</div>`).join('')}</div>`:''}<button class="btn pri full" data-act="close">Fet</button>`)}
 
@@ -979,7 +1068,7 @@ function demo(){if(!S.profile)S.profile=JSON.parse(JSON.stringify(DEFPROF));
    if(type==='hyrox'){c.st=['4:35','3:10','4:45','5:20','4:30','2:05','4:40','6:10'];c.run='38:30';c.rox='6:50';c.total=c.st.reduce((a,v)=>a+parseT(v),0)+parseT(c.run)+parseT(c.rox);c.min=Math.round(c.total/60);c.km=8}
    S.cardio.push(c)})}
  S.body=[];const b0=addD(monday(today()),-56);for(let k=0;k<=8;k++){const d=addD(b0,k*7);if(d>today())break;const f=k/8;S.body.push({id:uid(),ts:pd(d).getTime(),date:d,w:Math.round((101.2-1.3*f+(k%2?.3:-.2))*10)/10,neck:41.5,sh:Math.round((126+1.6*f)*10)/10,chest:Math.round((112+.6*f)*10)/10,waist:Math.round((91-1.6*f)*10)/10,hip:104,arm:Math.round((38.5+.8*f)*10)/10,armf:Math.round((41.5+.9*f)*10)/10,fore:32.5,thigh:Math.round((63+.4*f)*10)/10,calf:40.5});[2,4].forEach(o=>{const d2=addD(d,o);if(d2<=today())S.body.push({id:uid(),ts:pd(d2).getTime(),date:d2,w:Math.round((101.2-1.3*f+(o===2?.4:0))*10)/10})})}
- S.profile.phase=S.profile.phase||'maint';
+ S.profile.phase=S.profile.phase||'maint';S.wellness=[];for(let i=24;i>=1;i--){const d=addD(today(),-i);const sc=[4,4,3,4,3].map((x,j)=>clamp(x+((i+j)%3===0?-1:0)+(i<4&&j===2?-1:0),1,5));S.wellness.push({date:d,ts:pd(d).getTime(),sleepH:7+((i%3)-1)*.5,sleepQ:sc[0],energy:sc[1],sore:sc[2],stress:sc[3],mood:sc[4],score:Math.round(sc.reduce((a,b)=>a+b,0)/25*100),mode:'normal'})}
  save();progWeek=null;draft=null;toast("Dades d'exemple carregades");go('home')}
 
 /* ---------- Events ---------- */
@@ -997,7 +1086,7 @@ const ACT={
  addday:()=>{const used=S.program.days.map(d=>d.wd);const w=[0,1,2,3,4,5,6].find(x=>!used.includes(x));if(w==null){toast('Ja tens els 7 dies ocupats');return}S.program.days.push({name:'Dia '+(S.program.days.length+1),wd:w,items:[]});save();render()},
  dayopt:a=>dayOpt(+a.dataset.d),
  rename:()=>sheet(`<h3>Nom de la rutina</h3><input id="rn" value="${esc(S.program.name)}"><div style="height:10px"></div><button class="btn pri full" id="rnok">Desar</button>`,s=>{s.querySelector('#rnok').onclick=()=>{S.program.name=s.querySelector('#rn').value.trim()||S.program.name;save();closeSheet();render()}}),
- audit:()=>auditSheet(),pseg:a=>{progSeg=a.dataset.s;rProg();window.scrollTo(0,0)},addbody:()=>bodySheet(),editbody:a=>bodySheet(a.dataset.id),bmetric:a=>{bodyMetric=a.dataset.k;rProg()},phase:()=>phaseSheet(),setphase:a=>{if(!S.profile)S.profile=JSON.parse(JSON.stringify(DEFPROF));S.profile.phase=a.dataset.k;save();closeSheet();render();toast('Fase actualitzada')},repw:a=>{repWeeks=+a.dataset.w;rProg()},openrep:()=>{progSeg='rep';go('prog')},openbody:()=>{progSeg='body';go('prog')},weights:()=>weightsSheet(),
+ audit:()=>auditSheet(),well:()=>wellnessSheet(null),addphotos:()=>photoSheet(),photo:a=>photoView(a.dataset.id),ppose:a=>{cmpPose=a.dataset.k;rProg()},pseg:a=>{progSeg=a.dataset.s;rProg();window.scrollTo(0,0)},addbody:()=>bodySheet(),editbody:a=>bodySheet(a.dataset.id),bmetric:a=>{bodyMetric=a.dataset.k;rProg()},phase:()=>phaseSheet(),setphase:a=>{if(!S.profile)S.profile=JSON.parse(JSON.stringify(DEFPROF));S.profile.phase=a.dataset.k;save();closeSheet();render();toast('Fase actualitzada')},repw:a=>{repWeeks=+a.dataset.w;rProg()},openrep:()=>{progSeg='rep';go('prog')},openbody:()=>{progSeg='body';go('prog')},weights:()=>weightsSheet(),
  fix:a=>{const A=audit(S.program);const o=A.out[+a.dataset.i];if(o&&o[2]){applyFix(S.program,o[2]);save();render();auditSheet();toast('Millora aplicada')}},
  fixall:()=>{let g=0;while(g++<6){const fx=audit(S.program).out.filter(o=>o[2]);if(!fx.length)break;fx.forEach(o=>applyFix(S.program,o[2]))}save();render();auditSheet();toast('Millores aplicades')},
  newr:()=>newRoutineSheet(),myr:()=>myRoutines(),
