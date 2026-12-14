@@ -183,7 +183,7 @@ const hms=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600);return h?h+
 const parseT=v=>{v=String(v||'').trim();if(!v)return 0;const p=v.split(':').map(Number);if(p.some(isNaN))return 0;return p.length===3?p[0]*3600+p[1]*60+p[2]:p.length===2?p[0]*60+p[1]:p[0]*60};
 
 /* ---------- Exercise library ---------- */
-const MUS={pit:'Pit',esquena:'Esquena',espatlles:'Espatlles',trapezi:'Trapezi',biceps:'Bíceps',triceps:'Tríceps',avantbras:'Avantbraç',quadriceps:'Quàdriceps',isquios:'Isquiotibials',glutis:'Glutis',adductors:'Adductors',bessons:'Bessons',abdominals:'Abdominals',lumbar:'Lumbar',cos:'Cos sencer'};
+const MUS={plio:'Pliometria',pit:'Pit',esquena:'Esquena',espatlles:'Espatlles',trapezi:'Trapezi',biceps:'Bíceps',triceps:'Tríceps',avantbras:'Avantbraç',quadriceps:'Quàdriceps',isquios:'Isquiotibials',glutis:'Glutis',adductors:'Adductors',bessons:'Bessons',abdominals:'Abdominals',lumbar:'Lumbar',cos:'Cos sencer'};
 const MAJOR=['pit','esquena','espatlles','biceps','triceps','quadriceps','isquios','glutis','bessons','abdominals'];
 const LOWER=['quadriceps','isquios','glutis','adductors','bessons'];
 const EQ={b:'Barra',m:'Manuelles',q:'Màquina',p:'Politja',s:'Multipower',c:'Pes corporal',k:'Kettlebell',d:'Disc',a:'Altres'};
@@ -318,6 +318,7 @@ Gambades enrere|m|c|glutis
 Pujades al calaix|m|c|glutis
 Sissy squat|c|i
 Gambades amb sac (sandbag)|a|c|glutis
+Gambada lateral|m|c|glutis,adductors
 Wall balls|a|c|espatlles`,
 isquios:`Pes mort romanès amb barra|b|c|glutis,lumbar
 Pes mort romanès amb manuelles|m|c|glutis
@@ -368,6 +369,13 @@ Dead bug|c|i`,
 lumbar:`Hiperextensions lumbars|c|i
 Extensió lumbar a màquina|q|i
 Bird dog|c|i`,
+plio:`Salt al calaix|c|c|quadriceps,glutis
+Salt horitzontal a peus junts|c|c|quadriceps,glutis
+Salt vertical amb contramoviment|c|c|quadriceps,glutis
+Salts pogo|c|c|bessons
+Salts laterals unipodals (skater)|c|c|glutis,adductors
+Drop jump|c|c|quadriceps,bessons
+Salt amb barra hexagonal|b|c|quadriceps,glutis`,
 cos:`Arrancada amb manuella|m|c
 Cargolada potent (power clean)|b|c
 Thruster amb barra|b|c
@@ -403,14 +411,14 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 /* ---------- Goals: each one has its own volume profile, rep scheme, exercise selection and cardio plan ---------- */
 const GOALS={
 aes:{n:'Atlètic estètic + esport',d:"Físic en V: esquena ampla, espatlles arrodonides, pit i braços desenvolupats, cames fortes però sense prioritzar-ne la mida, i capacitat per córrer, nedar o fer esport.",vm:1,
- mm:{espatlles:1.3,esquena:1.25,pit:1,biceps:1,triceps:1,quadriceps:.7,isquios:.7,glutis:.5,bessons:.6,abdominals:.7},
+ mm:{espatlles:1.3,esquena:1.25,pit:1,biceps:1,triceps:1,quadriceps:.7,isquios:.7,glutis:.3,bessons:.6,abdominals:.7},
  sc:{main:[5,8,180],c:[6,10,150],i:[10,15,75]},
  cardio:[[2,'swim','Natació o bici en zona 2, 30–40 min. Si és el mateix dia, després de la força.'],[4,'run','Carrera suau en zona 2, 30–45 min, separada 3 h o més de la força.'],[5,'other','Opcional: esport, sortida llarga o simulació Hyrox.']],
  tpl:{2:[['Cos sencer A',"Esquat amb barra;Tracció vertical prona;Press inclinat amb manuelles;Pes mort romanès amb barra;Elevacions laterals a politja;Rem assegut a politja;Curl inclinat amb manuelles;Extensió per sobre el cap a politja"],['Cos sencer B',"Pes mort amb barra hexagonal;Dominades;Press militar assegut amb manuelles;Esquat búlgar amb manuelles;Elevacions laterals amb manuelles;Face pull;Curl martell;Extensió de tríceps a politja amb corda"]],
-  3:[['Cos sencer A',"Esquat amb barra;Tracció vertical prona;Press inclinat amb manuelles;Pes mort romanès amb barra;Elevacions laterals a politja;Rem assegut a politja;Curl inclinat amb manuelles;Extensió per sobre el cap a politja"],['Cos sencer B',"Pes mort amb barra hexagonal;Dominades;Press militar assegut amb manuelles;Esquat búlgar amb manuelles;Elevacions laterals amb manuelles;Face pull;Curl martell;Extensió de tríceps a politja amb corda"],['Cos sencer C',"Hip thrust amb barra;Rem amb barra;Press banca inclinat amb barra;Premsa de cames 45°;Elevacions laterals a màquina;Contractora inversa (deltoide posterior);Curl Bayesian a politja;Elevació de talons dempeus a màquina"]],
-  4:[['Tors A · amplada i espatlles',"Tracció vertical prona;Press inclinat amb manuelles;Elevacions laterals a politja;Rem assegut a politja;Press militar assegut amb manuelles;Contractora inversa (deltoide posterior);Curl inclinat amb manuelles;Extensió per sobre el cap a politja"],['Cames A · atlètic',"Esquat amb barra;Pes mort romanès amb barra;Esquat búlgar amb manuelles;Curl femoral assegut;Elevació de talons dempeus a màquina;Elevació de tibials;Elevació de cames penjat"],['Tors B · esquena i braços',"Dominades;Rem en T amb suport de pit;Press militar amb barra;Elevacions laterals amb manuelles;Face pull;Curl martell;Extensió de tríceps a politja amb corda"],['Cames B · cadena posterior',"Pes mort amb barra hexagonal;Premsa de cames 45°;Hip thrust amb barra;Curl nòrdic;Extensió de quàdriceps;Elevació de talons asseguda;Pallof press"]],
-  5:[['Tors A · amplada i espatlles',"Tracció vertical prona;Press inclinat amb manuelles;Elevacions laterals a politja;Rem assegut a politja;Press militar assegut amb manuelles;Contractora inversa (deltoide posterior);Curl inclinat amb manuelles;Extensió per sobre el cap a politja"],['Cames A · atlètic',"Esquat amb barra;Pes mort romanès amb barra;Esquat búlgar amb manuelles;Curl femoral assegut;Elevació de talons dempeus a màquina;Elevació de tibials;Elevació de cames penjat"],['Esquena i deltoides (V)',"Dominades;Rem amb barra;Tracció vertical unilateral;Rem en T amb suport de pit;Elevacions laterals amb manuelles;Face pull;Curl martell;Encongiments amb manuelles"],['Cames B · cadena posterior',"Pes mort amb barra hexagonal;Premsa de cames 45°;Hip thrust amb barra;Curl nòrdic;Extensió de quàdriceps;Elevació de talons asseguda;Pallof press"],['Espatlles, pit i braços',"Press militar amb barra;Press banca inclinat amb barra;Elevacions laterals a màquina;Creuament de politges baix;Contractora inversa (deltoide posterior);Curl Bayesian a politja;Extensió de tríceps a politja amb corda"]],
-  6:[['Tors A · amplada i espatlles',"Tracció vertical prona;Press inclinat amb manuelles;Elevacions laterals a politja;Rem assegut a politja;Press militar assegut amb manuelles;Contractora inversa (deltoide posterior);Curl inclinat amb manuelles;Extensió per sobre el cap a politja"],['Cames A · atlètic',"Esquat amb barra;Pes mort romanès amb barra;Esquat búlgar amb manuelles;Curl femoral assegut;Elevació de talons dempeus a màquina;Elevació de tibials;Elevació de cames penjat"],['Esquena i deltoides (V)',"Dominades;Rem amb barra;Tracció vertical unilateral;Rem en T amb suport de pit;Elevacions laterals amb manuelles;Face pull;Curl martell;Encongiments amb manuelles"],['Cames B · cadena posterior',"Pes mort amb barra hexagonal;Premsa de cames 45°;Hip thrust amb barra;Curl nòrdic;Extensió de quàdriceps;Elevació de talons asseguda;Pallof press"],['Espatlles, pit i braços',"Press militar amb barra;Press banca inclinat amb barra;Elevacions laterals a màquina;Creuament de politges baix;Contractora inversa (deltoide posterior);Curl Bayesian a politja;Extensió de tríceps a politja amb corda"],['Braços i deltoides',"Elevacions laterals a politja;Contractora inversa (deltoide posterior);Curl inclinat amb manuelles;Press francès amb barra Z;Curl martell a politja amb corda;Extensió unilateral a politja"]]}},
+  3:[['Cos sencer A',"Esquat amb barra;Tracció vertical prona;Press inclinat amb manuelles;Pes mort romanès amb barra;Elevacions laterals a politja;Rem assegut a politja;Curl inclinat amb manuelles;Extensió per sobre el cap a politja"],['Cos sencer B',"Pes mort amb barra hexagonal;Dominades;Press militar assegut amb manuelles;Esquat búlgar amb manuelles;Elevacions laterals amb manuelles;Face pull;Curl martell;Extensió de tríceps a politja amb corda"],['Cos sencer C',"Salt al calaix;Pes mort romanès unilateral;Rem amb barra;Press banca inclinat amb barra;Pujades al calaix;Elevacions laterals a màquina;Contractora inversa (deltoide posterior);Curl Bayesian a politja;Elevació de talons unilateral amb manuella"]],
+  4:[['Tors A · amplada i espatlles',"Tracció vertical prona;Press inclinat amb manuelles;Elevacions laterals a politja;Rem assegut a politja;Press militar assegut amb manuelles;Contractora inversa (deltoide posterior);Curl inclinat amb manuelles;Extensió per sobre el cap a politja"],['Cames A · força i potència',"Salt al calaix;Esquat amb barra;Esquat búlgar amb manuelles;Pujades al calaix;Curl nòrdic;Elevació de talons unilateral amb manuella;Planxa Copenhagen;Elevació de cames penjat"],['Tors B · esquena i braços',"Dominades;Rem en T amb suport de pit;Press militar amb barra;Elevacions laterals amb manuelles;Face pull;Curl martell;Extensió de tríceps a politja amb corda"],['Cames B · cadena posterior atlètica',"Salts pogo;Salts laterals unipodals (skater);Pes mort amb barra hexagonal;Pes mort romanès unilateral;Gambada lateral;Empènyer el trineu (sled push);Elevació de talons asseguda;Pallof press"]],
+  5:[['Tors A · amplada i espatlles',"Tracció vertical prona;Press inclinat amb manuelles;Elevacions laterals a politja;Rem assegut a politja;Press militar assegut amb manuelles;Contractora inversa (deltoide posterior);Curl inclinat amb manuelles;Extensió per sobre el cap a politja"],['Cames A · força i potència',"Salt al calaix;Esquat amb barra;Esquat búlgar amb manuelles;Pujades al calaix;Curl nòrdic;Elevació de talons unilateral amb manuella;Planxa Copenhagen;Elevació de cames penjat"],['Esquena i deltoides (V)',"Dominades;Rem amb barra;Tracció vertical unilateral;Rem en T amb suport de pit;Elevacions laterals amb manuelles;Face pull;Curl martell;Encongiments amb manuelles"],['Cames B · cadena posterior atlètica',"Salts pogo;Salts laterals unipodals (skater);Pes mort amb barra hexagonal;Pes mort romanès unilateral;Gambada lateral;Empènyer el trineu (sled push);Elevació de talons asseguda;Pallof press"],['Espatlles, pit i braços',"Press militar amb barra;Press banca inclinat amb barra;Elevacions laterals a màquina;Creuament de politges baix;Contractora inversa (deltoide posterior);Curl Bayesian a politja;Extensió de tríceps a politja amb corda"]],
+  6:[['Tors A · amplada i espatlles',"Tracció vertical prona;Press inclinat amb manuelles;Elevacions laterals a politja;Rem assegut a politja;Press militar assegut amb manuelles;Contractora inversa (deltoide posterior);Curl inclinat amb manuelles;Extensió per sobre el cap a politja"],['Cames A · força i potència',"Salt al calaix;Esquat amb barra;Esquat búlgar amb manuelles;Pujades al calaix;Curl nòrdic;Elevació de talons unilateral amb manuella;Planxa Copenhagen;Elevació de cames penjat"],['Esquena i deltoides (V)',"Dominades;Rem amb barra;Tracció vertical unilateral;Rem en T amb suport de pit;Elevacions laterals amb manuelles;Face pull;Curl martell;Encongiments amb manuelles"],['Cames B · cadena posterior atlètica',"Salts pogo;Salts laterals unipodals (skater);Pes mort amb barra hexagonal;Pes mort romanès unilateral;Gambada lateral;Empènyer el trineu (sled push);Elevació de talons asseguda;Pallof press"],['Espatlles, pit i braços',"Press militar amb barra;Press banca inclinat amb barra;Elevacions laterals a màquina;Creuament de politges baix;Contractora inversa (deltoide posterior);Curl Bayesian a politja;Extensió de tríceps a politja amb corda"],['Braços i deltoides',"Elevacions laterals a politja;Contractora inversa (deltoide posterior);Curl inclinat amb manuelles;Press francès amb barra Z;Curl martell a politja amb corda;Extensió unilateral a politja"]]}},
 hyp:{n:'Hipertròfia (culturisme)',d:'Màxima massa muscular, equilibrada a tot el cos, amb més exercicis monoarticulars i més volum.',vm:1.05,mm:{},
  sc:{main:[6,10,150],c:[8,12,120],i:[12,20,75]},
  cardio:[[2,'bike','Cardio suau 20–30 min (bici o caminar inclinat).'],[5,'walk','Caminada llarga o activitat suau.']],
@@ -450,7 +458,8 @@ Object.values(WADD).concat(...Object.values(WADDL)).forEach(n=>{if(!EX[slug(n)])
 const baseVol=p=>({beg:10,int:14,adv:18}[p.level]||14);
 function tgtFor(m,p,goal){const G=GOALS[goal]||GOALS.aes;const b=baseVol(p)*G.vm*(SMALL.includes(m)?.6:1);let t=b*(G.mm[m]??1);if((p.weak||[]).includes(m))t*=1.2;if((p.strong||[]).includes(m))t=Math.max(t,b);return clamp(Math.round(t),4,22)}
 const estMin=d=>d.items.reduce((a,i)=>a+i.sets*(i.rest+40),0)/60+(d.items.length?6:0);
-function schemeFor(goal,e,main){const G=GOALS[goal]||GOALS.aes;if(e.m==='cos')return[8,15,90];return main?G.sc.main:e.t==='c'?G.sc.c:G.sc.i}
+const REPX={'salts-pogo':[10,20,90],'curl-nordic':[3,6,120],'planxa-copenhagen':[6,10,60],'empenyer-el-trineu-sled-push':[4,6,120]};
+function schemeFor(goal,e,main){const G=GOALS[goal]||GOALS.aes;if(REPX[e.id])return REPX[e.id];if(e.m==='plio')return[3,5,120];if(e.m==='cos')return[8,15,90];if(goal==='aes'&&LOWER.includes(e.m))return main?[3,5,180]:e.t==='c'?[5,8,150]:[8,12,75];return main?G.sc.main:e.t==='c'?G.sc.c:G.sc.i}
 function trimDay(d,minutes,weak){let g=0;while(estMin(d)>minutes&&g++<120){const c=d.items.filter(i=>i.sets>2).sort((x,y)=>cutScore(x,weak)-cutScore(y,weak))[0];if(!c)break;c.sets--}}
 function cutScore(it,weak){const e=EX[it.ex]||{};return(weak.includes(e.m)?3+(e.t==='i'?1:0):(e.t==='c'?2:0))-it.sets*.2}
 const BIGM=['pit','esquena','quadriceps','isquios','glutis'];
@@ -462,7 +471,7 @@ function genProgram(p){const goal=p.goal,G=GOALS[goal];const wd=[...p.wd].sort((
  const cnt={};days.forEach(d=>d.items.forEach(it=>{const e=EX[it.ex];const c=cnt[e.m]||(cnt[e.m]={w:0});c.w+=wOf(e)}));
  days.forEach(d=>{
   if(weak.length&&d.items.length>2){const [f,...r]=d.items;r.sort((a,b)=>(weak.includes(EX[a.ex].m)?0:1)-(weak.includes(EX[b.ex].m)?0:1));d.items=[f,...r]}
-  d.items.forEach((it,i)=>{const e=EX[it.ex];const main=(i===0&&e.t==='c')||(goal==='str'&&BIG.has(it.ex));
+  const mIdx=d.items.findIndex(x=>MAJOR.includes(EX[x.ex].m)&&EX[x.ex].t==='c');d.items.forEach((it,i)=>{const e=EX[it.ex];const main=(i===mIdx)||(goal==='str'&&BIG.has(it.ex));
    it.sets=(!MAJOR.includes(e.m))?3:clamp(Math.round(tgtFor(e.m,p,goal)*wOf(e)/cnt[e.m].w)+(main?1:0),2,main?5:4);
    [it.rmin,it.rmax,it.rest]=schemeFor(goal,e,main)});
   capSession(d);trimDay(d,p.minutes,weak)});
@@ -939,6 +948,7 @@ function rMe(){if(!draft)draft=JSON.parse(JSON.stringify(S.profile||DEFPROF));co
  <h2>Com s'ajusta la rutina</h2><div class="card muted" style="font-size:14.5px">
  <p><b style="color:var(--t)">Cada objectiu canvia la rutina:</b> divisió i exercicis, sèries per múscul, rangs de repeticions, descansos i cardio. Atlètic estètic prioritza esquena, espatlles i pit; força es basa en els 4 grans aixecaments amb 3–5 reps; híbrid inclou trineu, transports i potència.</p>
  <p><b style="color:var(--t)">Volum:</b> sèries setmanals per múscul segons experiència i objectiu, +20 % als punts febles. Més volum dona més hipertròfia, amb rendiments decreixents.</p>
+ <p><b style="color:var(--t)">Cames (objectiu atlètic estètic):</b> base de força pesant (3–5 reps) en esquat i pes mort amb barra hexagonal, pliometria al principi de la sessió, treball unilateral i trineu, i prevenció de lesions (curl nòrdic, Copenhagen, bessons i soli). La força amb càrregues altes millora l'economia de carrera i el rendiment en bici; la pliometria hi suma un efecte més petit.</p>
  <p><b style="color:var(--t)">Freqüència:</b> cada grup muscular, 2 cops per setmana: dona més hipertròfia que 1 a igualtat de volum.</p>
  <p><b style="color:var(--t)">Ordre:</b> els punts febles van al principi. La força augmenta més en els exercicis que es fan primer; la hipertròfia és similar sigui quin sigui l'ordre.</p>
  <p><b style="color:var(--t)">Esforç i càrrega:</b> RIR 3 → 1 al llarg del mesocicle. La hipertròfia és similar amb càrregues diferents si t'acostes a la fallada; la força millora més amb càrregues altes.</p>
@@ -959,6 +969,11 @@ const REFS=[
 ['Schoenfeld BJ et al. Longer interset rest periods enhance muscle strength and hypertrophy in resistance-trained men. J Strength Cond Res. 2016.','https://pubmed.ncbi.nlm.nih.gov/26605807/'],
 ['Bell L et al. Integrating deloading into strength and physique sports training programmes: Delphi consensus. Sports Med Open. 2023.','https://pmc.ncbi.nlm.nih.gov/articles/PMC10511399/'],
 ['Coleman M et al. Gaining more from doing less? Effects of a one-week deload period. PeerJ. 2024.','https://pmc.ncbi.nlm.nih.gov/articles/PMC10809978/'],
+['Eihara Y et al. Heavy resistance training versus plyometric training for improving running economy and running time trial performance. Sports Med Open. 2022.','https://pubmed.ncbi.nlm.nih.gov/36370207/'],
+['Llanos-Lagos C et al. Effect of strength training programs in middle- and long-distance runners\' economy at different running speeds. Sports Med. 2024.','https://pmc.ncbi.nlm.nih.gov/articles/PMC11052887/'],
+['Llanos-Lagos C et al. Heavy strength training effects on physiological determinants of endurance cyclist performance. Eur J Appl Physiol. 2025.','https://pmc.ncbi.nlm.nih.gov/articles/PMC12881108/'],
+['van Dyk N et al. Including the Nordic hamstring exercise in injury prevention programmes halves the rate of hamstring injuries. Br J Sports Med. 2019.','https://pubmed.ncbi.nlm.nih.gov/?term=van+Dyk+Nordic+hamstring+halves+rate+meta-analysis+2019'],
+['Harøy J et al. The Adductor Strengthening Programme prevents groin problems among male football players. Br J Sports Med. 2019.','https://pubmed.ncbi.nlm.nih.gov/?term=Haroy+Adductor+Strengthening+Programme+groin+problems+2019'],
 ['Wilson JM et al. Concurrent training: a meta-analysis examining interference of aerobic and resistance exercises. J Strength Cond Res. 2012.','https://pubmed.ncbi.nlm.nih.gov/22002517/'],
 ['Schumann M et al. Compatibility of concurrent aerobic and strength training for skeletal muscle size and function. Sports Med. 2022.','https://pubmed.ncbi.nlm.nih.gov/34757594/'],
 ['Eddens L et al. The role of intra-session exercise sequence in the interference effect. Sports Med. 2018.','https://pubmed.ncbi.nlm.nih.gov/28917030/'],
@@ -1125,6 +1140,8 @@ $('#wo').addEventListener('input',e=>{const t=e.target;if(!t.dataset.f||!S.activ
 $('#wo').addEventListener('change',e=>{const t=e.target;if(t.tagName==='SELECT'&&t.dataset.f&&S.active){S.active.exs[+t.dataset.x].sets[+t.dataset.s].rir=t.value;save()}});
 
 load();
+/* one-off (14 Dec 2026): user asked to switch only the leg days to an athletic approach */
+if(S.program&&!S.program.custom&&S.program.goal==='aes'&&!S.migLegs1&&S.profile){const g=genProgram(S.profile);let ch=0;S.program.days.forEach(d=>{const k=/^Cames A/.test(d.name)?'Cames A':/^Cames B/.test(d.name)?'Cames B':null;if(!k)return;const nd=g.days.find(x=>x.name.startsWith(k));if(nd){d.name=nd.name;d.items=nd.items;ch++}});S.migLegs1=1;if(ch)save()}
 /* one-off: user asked (13 Dec 2026) to start the block on Mon 14 Dec because nothing was logged that week */
 if(S.program&&!S.mig1214&&today()<='2026-12-14'&&S.program.start<'2026-12-14'&&!S.workouts.some(w=>w.date>=S.program.start)){S.program.start='2026-12-14';S.mig1214=1;save()}
 render();if(S.active)openWO();
